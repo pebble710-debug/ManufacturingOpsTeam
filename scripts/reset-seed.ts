@@ -7,11 +7,13 @@
 //
 // Production safety (added 2026-12-02):
 //   --check            read-only: report target host/database, migration status and row counts; writes nothing.
-//   --allow-overwrite  required (with --remote) when the target already contains demo/business data;
-//                      without it a remote run refuses, so a populated production database is never wiped by accident.
+//   --allow-overwrite  required (with --remote) when the target already contains ANY rows in the tables a reset
+//                      truncates (incl. audit_log, login_attempt, session); otherwise a remote reset refuses.
+//   --init             insert-only first-time initialization: no TRUNCATE, settings untouched; preserves existing
+//                      audit_log / login_attempt / session rows. Refuses unless all seeded tables are empty and unused.
 import { existsSync, readFileSync } from 'node:fs';
 import postgres from 'postgres';
-import { resetAndSeed } from '../src/lib/seed/index.ts';
+import { resetAndSeed, initReadiness } from '../src/lib/seed/index.ts';
 
 function resolveUrl(): string {
   const fromEnv = process.env.NETLIFY_DB_URL;
@@ -44,20 +46,42 @@ async function inspect() {
     SELECT to_regclass('public.setting')::text AS settings, to_regclass('netlify.migrations')::text AS tracking`;
   const applied = t.tracking ? (await sql<{ name: string }[]>`SELECT name FROM netlify.migrations ORDER BY name`).map((r) => r.name) : [];
   let counts: Record<string, number> | null = null;
+  let readiness: Awaited<ReturnType<typeof initReadiness>> | null = null;
   if (t.settings) {
-    const [c] = await sql<{ users: number; shipments: number; receipts: number }[]>`
+    const [c] = await sql<{ users: number; shipments: number; receipts: number; audit_log: number; login_attempt: number; session: number }[]>`
       SELECT (SELECT count(*)::int FROM app_user) AS users, (SELECT count(*)::int FROM shipment) AS shipments,
-             (SELECT count(*)::int FROM receipt) AS receipts`;
+             (SELECT count(*)::int FROM receipt) AS receipts, (SELECT count(*)::int FROM audit_log) AS audit_log,
+             (SELECT count(*)::int FROM login_attempt) AS login_attempt, (SELECT count(*)::int FROM session) AS session`;
     counts = c;
+    readiness = await initReadiness(sql);
   }
-  return { database: db.name, version: db.ver, schemaPresent: !!t.settings, appliedMigrations: applied, counts };
+  // Fingerprint that this is the ManufacturingOpsTeam schema (not some other app's database).
+  const [fp] = await sql<{ n: number }[]>`
+    SELECT count(*)::int AS n FROM information_schema.tables
+    WHERE table_schema = 'public' AND table_name IN ('shipment','packaging_error','inventory_transaction','cycle_count','app_user','setting')`;
+  return { database: db.name, version: db.ver, schemaPresent: !!t.settings, appliedMigrations: applied, counts, readiness, isOpsSchema: fp.n === 6 };
 }
 
 try {
   const info = await inspect();
   console.log(`Target host "${host}", database "${info.database}" (Postgres ${info.version}), ${remote ? 'REMOTE' : 'local'}.`);
   console.log(`Schema present: ${info.schemaPresent ? 'yes' : 'NO'}; applied migrations: ${info.appliedMigrations.length ? info.appliedMigrations.join(', ') : '(none recorded)'}.`);
+  console.log(`ManufacturingOpsTeam schema fingerprint: ${info.isOpsSchema ? 'MATCH (6/6 core tables)' : 'NO MATCH'}.`);
   if (info.counts) console.log(`Current rows: ${JSON.stringify(info.counts)}`);
+  const resetWouldErase = !!info.counts && Object.values(info.counts).some((n) => n > 0);
+  if (info.counts) {
+    console.log(`A full reset (--allow-overwrite) would ${resetWouldErase ? 'ERASE existing rows listed above (incl. audit_log/login_attempt/session)' : 'not erase any rows'}.`);
+  }
+  if (info.readiness) {
+    const ok = !Object.keys(info.readiness.nonEmpty).length && !info.readiness.usedIdentity.length;
+    console.log(`Insert-only --init: ${ok ? 'SAFE (all seeded tables empty and unused; audit_log/login_attempt/session preserved)' : 'NOT POSSIBLE'}.`);
+    if (Object.keys(info.readiness.nonEmpty).length) console.log(`  non-empty seeded tables: ${JSON.stringify(info.readiness.nonEmpty)}`);
+    if (info.readiness.usedIdentity.length) console.log(`  identity counters already used: ${info.readiness.usedIdentity.join(', ')}`);
+  }
+  if (!info.isOpsSchema) {
+    console.error('Refusing: this database does not look like the ManufacturingOpsTeam schema.');
+    process.exit(1);
+  }
   if (process.argv.includes('--check')) {
     console.log('--check: read-only inspection complete; nothing was written.');
     process.exit(0);
@@ -66,15 +90,23 @@ try {
     console.error('Refusing to seed: the schema is missing. Apply migrations first (for production: redeploy so Netlify applies them).');
     process.exit(1);
   }
-  const populated = !!info.counts && (info.counts.users > 0 || info.counts.shipments > 0 || info.counts.receipts > 0);
-  if (remote && populated && !process.argv.includes('--allow-overwrite')) {
-    console.error('Refusing to reset: the remote database already contains data. Re-run with --allow-overwrite only if you intend to replace it.');
+  const initialize = process.argv.includes('--init');
+  if (initialize && process.argv.includes('--allow-overwrite')) {
+    console.error('Use either --init (insert-only) or --allow-overwrite (full reset), not both.');
     process.exit(1);
   }
-  console.log(`Seeding database on host "${host}" (${remote ? 'remote/deployed credential mode' : 'local credential mode'}) ...`);
+  if (initialize && info.readiness && (Object.keys(info.readiness.nonEmpty).length || info.readiness.usedIdentity.length)) {
+    console.error('Refusing --init: the seeded tables are not empty/unused (see above). Nothing was written.');
+    process.exit(1);
+  }
+  if (!initialize && remote && resetWouldErase && !process.argv.includes('--allow-overwrite')) {
+    console.error('Refusing to reset: the remote database already contains rows that a reset would erase. Use --init for an insert-only first load, or --allow-overwrite only if you intend to replace everything.');
+    process.exit(1);
+  }
+  console.log(`${initialize ? 'Initializing (insert-only)' : 'Resetting and seeding'} database on host "${host}" (${remote ? 'remote/deployed credential mode' : 'local credential mode'}) ...`);
   const s = await resetAndSeed(
     sql,
-    { remote, env: process.env, nowIso: new Date().toISOString(), actorUserId: null },
+    { remote, env: process.env, nowIso: new Date().toISOString(), actorUserId: null, initialize },
     () => performance.now(),
   );
   console.log(`done in ${(s.elapsedMs / 1000).toFixed(1)} s; checksum ${s.checksum}; demo.admin: ${s.admin}`);

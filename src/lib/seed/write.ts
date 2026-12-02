@@ -16,6 +16,42 @@ export interface SeedOptions {
   actorUserId?: number | null;
   /** Tests may lower scrypt cost; production always uses SCRYPT_PARAMS. */
   scryptParams?: ScryptParams;
+  /**
+   * Insert-only first-time initialization (added 2026-12-02 for production). No TRUNCATE, no settings reset:
+   * audit_log, login_attempt and session rows are preserved. Refuses unless every seeded table is empty and its
+   * identity counter has never been used (the seed relies on ids following insertion order).
+   */
+  initialize?: boolean;
+}
+
+/** Tables the seed writes (app_user + INSERT_ORDER). */
+export const SEEDED_TABLES = ['app_user', ...INSERT_ORDER_LIST()] as const;
+function INSERT_ORDER_LIST() {
+  return [
+    'customer', 'supplier', 'carrier', 'location', 'reason_code', 'part', 'lot', 'shipment', 'shipment_line', 'receipt',
+    'packaging_error', 'rework_event', 'corrective_action', 'shipment_status_history', 'shipment_verification',
+    'cycle_count', 'cycle_count_line', 'inventory_transaction',
+  ] as const;
+}
+
+/**
+ * Read-only: is the database safe for an insert-only initialization?
+ * Returns the non-empty seeded tables and the seeded tables whose identity counter has already been used.
+ */
+export async function initReadiness(sql: Sql | Tx): Promise<{ nonEmpty: Record<string, number>; usedIdentity: string[] }> {
+  const nonEmpty: Record<string, number> = {};
+  const usedIdentity: string[] = [];
+  for (const t of SEEDED_TABLES) {
+    const [c] = await sql`SELECT count(*)::int AS n FROM ${sql(t)}`;
+    if ((c as { n: number }).n > 0) nonEmpty[t] = (c as { n: number }).n;
+    const [q] = await sql`SELECT pg_get_serial_sequence(${'public.' + t}, 'id') AS seq`;
+    const seq = (q as { seq: string | null }).seq;
+    if (seq) {
+      const [v] = await sql`SELECT pg_sequence_last_value(${seq}::regclass) AS v`;
+      if ((v as { v: string | null }).v !== null) usedIdentity.push(t);
+    }
+  }
+  return { nonEmpty, usedIdentity };
 }
 
 export interface SeedSummary {
@@ -60,13 +96,20 @@ export async function resetAndSeed(sql: Sql, opts: SeedOptions, clock: () => num
     if (has.length === 0) throw new Error('settings missing: apply migrations first (npm run db:migrate)');
     await tx`SET LOCAL TIME ZONE 'UTC'`;
 
-    await tx`TRUNCATE inventory_transaction, cycle_count_line, cycle_count, receipt, lot,
-             rework_event, corrective_action, packaging_error,
-             shipment_verification, shipment_status_history, shipment_line, shipment,
-             session, login_attempt, part, location, reason_code, carrier, supplier, customer, app_user,
-             audit_log
-             RESTART IDENTITY CASCADE`;
-    await tx`UPDATE setting SET value = default_value, updated_by = NULL WHERE scope = 'config'`;
+    if (opts.initialize) {
+      // Insert-only: re-check inside the transaction and refuse rather than touch existing rows.
+      const r = await initReadiness(tx);
+      if (Object.keys(r.nonEmpty).length) throw new Error(`initialize refused: tables already contain rows: ${JSON.stringify(r.nonEmpty)}`);
+      if (r.usedIdentity.length) throw new Error(`initialize refused: identity counters already used in: ${r.usedIdentity.join(', ')}`);
+    } else {
+      await tx`TRUNCATE inventory_transaction, cycle_count_line, cycle_count, receipt, lot,
+               rework_event, corrective_action, packaging_error,
+               shipment_verification, shipment_status_history, shipment_line, shipment,
+               session, login_attempt, part, location, reason_code, carrier, supplier, customer, app_user,
+               audit_log
+               RESTART IDENTITY CASCADE`;
+      await tx`UPDATE setting SET value = default_value, updated_by = NULL WHERE scope = 'config'`;
+    }
 
     const insert = async (table: string, rows: Row[]): Promise<void> => {
       if (rows.length === 0) return;
@@ -120,7 +163,7 @@ export async function resetAndSeed(sql: Sql, opts: SeedOptions, clock: () => num
     }
     if (opts.nowIso) await tx`UPDATE setting SET value = ${opts.nowIso} WHERE key = 'last_demo_reset_at'`;
     await tx`INSERT INTO audit_log (user_id, action, table_name, record_id, changes)
-             VALUES (${opts.actorUserId ?? null}, 'DEMO_RESET', NULL, NULL, ${tx.json({ checksum, counts } as never)})`;
+             VALUES (${opts.actorUserId ?? null}, ${opts.initialize ? 'DEMO_INIT' : 'DEMO_RESET'}, NULL, NULL, ${tx.json({ checksum, counts } as never)})`;
 
     const adminState = adminPw ? 'active' : 'inactive (DEMO_ADMIN_PASSWORD not usable)';
     return { counts, checksum, tableChecksums, admin: adminState, credentialMode: mode, meta: data.meta, elapsedMs: 0 } as SeedSummary;
