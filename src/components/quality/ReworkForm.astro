@@ -1,0 +1,16 @@
+---
+import CsrfField from '../CsrfField.astro';
+import FormField from '../FormField.astro';
+import { REWORK_ACTIONS } from '../../lib/validation/quality';
+import { v } from '../shipments/forms';
+interface Props { no: string; shipmentNo: string; userName: string; values?: Record<string, any>; fields?: Record<string, string>; startedDefault: string }
+const { no, shipmentNo, userName, values = {}, fields = {}, startedDefault } = Astro.props;
+---
+<form class="form" method="post" action={`/quality/errors/${no}/rework/new`} novalidate>
+  <CsrfField />
+  <FormField id="action" label="Action" type="select" required value={v(values, 'action')} placeholderOption="Select action" options={REWORK_ACTIONS.map((a) => ({ value: a, label: a }))} error={fields.action} />
+  <FormField id="started_at" label="Started at (UTC)" type="datetime-local" required value={v(values, 'started_at', startedDefault)} error={fields.started_at} />
+  <FormField id="completed_at" label="Completed at (UTC, leave blank if still in progress)" type="datetime-local" value={v(values, 'completed_at')} hint="A blank end time saves the event as In progress." error={fields.completed_at} />
+  <p class="text-muted">Minutes are calculated when you save. Performed by: {userName} (you). Re-verified OK is set automatically when {shipmentNo} passes verification again.</p>
+  <div class="action-row form-actions"><button class="btn btn--primary" type="submit">Save rework</button><a class="btn btn--link" href={`/quality/errors/${no}`}>Cancel</a></div>
+</form>

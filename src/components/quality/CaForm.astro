@@ -1,0 +1,15 @@
+---
+import CsrfField from '../CsrfField.astro';
+import FormField from '../FormField.astro';
+import { v } from '../shipments/forms';
+interface Props { no: string; users: { value: string; label: string }[]; detectedOn: string; values?: Record<string, any>; fields?: Record<string, string> }
+const { no, users, detectedOn, values = {}, fields = {} } = Astro.props;
+---
+<form class="form" method="post" action={`/quality/errors/${no}/corrective-actions/new`} novalidate>
+  <CsrfField />
+  <FormField id="action_description" label="Action description" type="textarea" rows={3} required maxlength={1000} value={v(values, 'action_description')} error={fields.action_description} />
+  <FormField id="owner_id" label="Owner" type="select" required value={v(values, 'owner_id')} placeholderOption="Select active user" options={users} error={fields.owner_id} />
+  <FormField id="due_date" label="Due date" type="date" required value={v(values, 'due_date')} hint={`Can't be before the error was detected (${detectedOn}).`} error={fields.due_date} />
+  <p class="text-muted">Status: Open. New actions always start as Open; change it later by updating the action.</p>
+  <div class="action-row form-actions"><button class="btn btn--primary" type="submit">Save corrective action</button><a class="btn btn--link" href={`/quality/errors/${no}`}>Cancel</a></div>
+</form>

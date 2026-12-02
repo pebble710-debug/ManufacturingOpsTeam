@@ -1,0 +1,15 @@
+---
+// Page shell for a quality form that failed (422 / 403 / 409): title, alerts, optional form (slot) and a way back.
+import AppLayout from '../../layouts/AppLayout.astro';
+import PageHeader from '../PageHeader.astro';
+import FormAlerts from '../shipments/FormAlerts.astro';
+import type { FormState } from '../shipments/forms';
+interface Props { title: string; no: string; state: FormState; flash?: any }
+const { title, no, state, flash = null } = Astro.props;
+---
+<AppLayout title={`${title} ${no}`}>
+  <PageHeader title={`${title}: ${no}`} crumbs={[{ label: 'Packaging errors', href: '/quality/errors' }, { label: no, href: `/quality/errors/${no}` }, { label: title }]} operational />
+  <FormAlerts flash={flash} state={state} />
+  <slot />
+  <p><a class="btn btn--secondary" href={`/quality/errors/${no}`}>Back to {no}</a></p>
+</AppLayout>

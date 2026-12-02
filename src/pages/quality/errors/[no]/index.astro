@@ -1,0 +1,101 @@
+---
+// S11 Packaging error detail: close-out, rework events, root cause, corrective actions.
+import AppLayout from '../../../../layouts/AppLayout.astro';
+import PageHeader from '../../../../components/PageHeader.astro';
+import SeverityBadge from '../../../../components/SeverityBadge.astro';
+import ActionButton from '../../../../components/ActionButton.astro';
+import CsrfField from '../../../../components/CsrfField.astro';
+import FormField from '../../../../components/FormField.astro';
+import EmptyState from '../../../../components/EmptyState.astro';
+import FormAlerts from '../../../../components/shipments/FormAlerts.astro';
+import RootCauseForm from '../../../../components/quality/RootCauseForm.astro';
+import { appLocals } from '../../../../components/locals';
+import { getSql } from '../../../../lib/db';
+import { getError } from '../../../../lib/services/quality';
+import { can, dateText, dateTimeText, flash as takeF } from '../../../../components/shipments/forms';
+
+export const prerender = false;
+const { user } = appLocals(Astro.locals);
+const no = Astro.params.no!;
+if (!user) return Astro.redirect(`/login?reason=required&next=/quality/errors/${no}`);
+if (!/^PE-\d{4,}$/.test(no)) return Astro.rewrite('/404');
+let e: Awaited<ReturnType<typeof getError>>;
+try { e = await getError(getSql(), no); } catch (x: any) { if (x?.status === 404) return Astro.rewrite('/404'); throw x; }
+const flash = takeF(Astro);
+const manage = can(Astro.locals, 'error.manage');
+const contain = can(Astro.locals, 'error.contain');
+const rework = can(Astro.locals, 'rework.log');
+const doneRework = e.rework_events.some((w: any) => w.completed_at);
+const missing: string[] = [];
+if (!e.root_cause_category) missing.push('Add the root-cause category (see Root cause below).');
+if (e.detected_stage === 'Before ship' && !doneRework) missing.push('Complete at least one rework event.');
+const closeReason = e.status === 'Closed' ? 'This error is already closed.' : missing.join(' ');
+const CA_STATUS = ['Open', 'In Progress', 'Closed'];
+---
+<AppLayout title={`Packaging error ${no}`}>
+  <PageHeader title={no} crumbs={[{ label: 'Packaging errors', href: '/quality/errors' }, { label: no }]} operational>
+    <Fragment slot="meta"><span class="badge badge--neutral">{e.status}</span> <SeverityBadge severity={e.severity} /> {e.category}{e.paperwork_subtype ? ` - ${e.paperwork_subtype}` : ''} | {e.detected_stage === 'After ship' ? 'After ship (customer-found)' : e.detected_stage} | Shipment <a href={`/shipments/${e.shipment.shipment_no}`}>{e.shipment.shipment_no}</a>{e.is_overdue ? ' | Open - Overdue' : ''}</Fragment>
+  </PageHeader>
+  <FormAlerts flash={flash} />
+  <p>Detected {dateTimeText(e.detected_at)} by {e.detected_by_role}. Reported by {e.reported_by.display_name}.{e.packaging_related === false ? ' Not packaging related.' : ''}</p>
+  <p><strong>Description:</strong> {e.description}</p>
+
+  <section aria-labelledby="close-h" class="card stack"><h2 id="close-h" class="card__title">Close-out</h2>
+    <p>Status: Open → Contained → Closed. Current: <strong>{e.status}</strong>.</p>
+    <ul>
+      <li>{doneRework || e.detected_stage === 'After ship' ? '✔' : '✖'} {e.detected_stage === 'After ship' ? 'Rework not required (customer-found)' : 'At least one rework completed'}</li>
+      <li>{e.root_cause_category ? '✔' : '✖'} Root-cause category set</li>
+    </ul>
+    <div class="action-row">
+      {contain && e.status === 'Open' && <form method="post" action={`/quality/errors/${no}/contain`}><CsrfField /><button class="btn btn--secondary" type="submit">Mark Contained</button></form>}
+      {manage && (e.status !== 'Closed' && missing.length === 0
+        ? <form method="post" action={`/quality/errors/${no}/close`}><CsrfField /><button class="btn btn--primary" type="submit">Close error</button></form>
+        : <ActionButton id="close" label="Close error" type="button" unavailable reason={`Unavailable: ${closeReason}`} />)}
+    </div>
+  </section>
+
+  <section aria-labelledby="rw-h"><h2 id="rw-h" class="section-title">Rework events</h2>
+    {rework && e.status !== 'Closed' && <p><a class="btn btn--secondary" href={`/quality/errors/${no}/rework/new`}>Log rework</a></p>}
+    {e.rework_events.length === 0 ? <EmptyState title="No rework logged yet" /> : (
+      <div class="table-wrap" tabindex="0" role="region" aria-label="Rework events (scrolls sideways on small screens)"><table class="table"><caption class="visually-hidden">Rework events for {no}</caption>
+        <thead><tr><th scope="col">Action</th><th scope="col">Started (UTC)</th><th scope="col">Completed (UTC)</th><th scope="col" class="numeric">Minutes</th><th scope="col">By</th><th scope="col">Re-verified</th></tr></thead>
+        <tbody>{e.rework_events.map((w: any) => (
+          <tr><th scope="row">{w.action}</th><td>{dateTimeText(w.started_at)}</td>
+            <td>{w.completed_at ? dateTimeText(w.completed_at) : (
+              rework ? <form class="action-row" method="post" action={`/quality/errors/${no}/rework/${w.id}/complete`}><CsrfField />
+                <span>In progress</span> <label class="visually-hidden" for={`done-${w.id}`}>Completed at (UTC), blank for now</label>
+                <input class="input" id={`done-${w.id}`} type="datetime-local" name="completed_at" /> <button class="btn btn--secondary" type="submit">Complete rework</button></form> : 'In progress')}</td>
+            <td class="numeric">{w.minutes ?? '–'}</td><td>{w.performed_by.display_name}</td><td>{w.reverified_ok === true ? 'Yes' : 'Not yet'}</td></tr>
+        ))}</tbody></table></div>
+    )}
+    <p class="text-small text-muted">Total minutes: {e.rework_minutes_total} (in-progress events are excluded).</p>
+  </section>
+
+  <section aria-labelledby="rc-h"><h2 id="rc-h" class="section-title">Root cause</h2>
+    <p>Category (6M): <strong>{e.root_cause_category ?? 'Not set'}</strong></p>
+    {e.root_cause_note && <p style="white-space:pre-line"><strong>5 Whys note:</strong> {e.root_cause_note}</p>}
+    {manage && e.status !== 'Closed' && (
+      <details class="disclosure"><summary>{e.root_cause_category ? 'Edit root cause' : 'Add root cause'}</summary>
+        <RootCauseForm no={no} values={{ root_cause_category: e.root_cause_category ?? '', ...(e.root_cause_note ? { root_cause_note: e.root_cause_note } : {}) }} />
+      </details>
+    )}
+  </section>
+
+  <section aria-labelledby="ca-h"><h2 id="ca-h" class="section-title">Corrective actions</h2>
+    {manage && e.status !== 'Closed' && <p><a class="btn btn--secondary" href={`/quality/errors/${no}/corrective-actions/new`}>Add corrective action</a></p>}
+    {e.corrective_actions.length === 0 ? <EmptyState title="No corrective actions yet" /> : (
+      <div class="table-wrap" tabindex="0" role="region" aria-label="Corrective actions (scrolls sideways on small screens)"><table class="table"><caption class="visually-hidden">Corrective actions for {no}</caption>
+        <thead><tr><th scope="col">Action</th><th scope="col">Owner</th><th scope="col">Due</th><th scope="col">Status</th>{manage && <th scope="col">Update</th>}</tr></thead>
+        <tbody>{e.corrective_actions.map((c: any) => (
+          <tr><th scope="row">{c.action_description}</th><td>{c.owner.display_name}</td><td>{dateText(c.due_date)}</td><td>{c.status}{c.is_overdue ? ' - Overdue' : ''}</td>
+            {manage && <td>{c.status === 'Closed' ? 'Closed (read-only)' : (
+              <form class="action-row" method="post" action={`/quality/errors/${no}/corrective-actions/${c.id}`}><CsrfField />
+                <label class="visually-hidden" for={`ca-st-${c.id}`}>Status of action {c.id}</label>
+                <select class="select" id={`ca-st-${c.id}`} name="status">{CA_STATUS.map((st) => <option value={st} selected={st === c.status}>{st}</option>)}</select>
+                <label class="visually-hidden" for={`ca-due-${c.id}`}>Due date of action {c.id}</label>
+                <input class="input" id={`ca-due-${c.id}`} type="date" name="due_date" value={c.due_date} />
+                <button class="btn btn--secondary" type="submit">Update</button></form>)}</td>}</tr>
+        ))}</tbody></table></div>
+    )}
+  </section>
+</AppLayout>

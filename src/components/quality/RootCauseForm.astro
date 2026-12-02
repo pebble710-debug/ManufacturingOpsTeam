@@ -1,0 +1,17 @@
+---
+// S13 root cause (6M category + one 5 Whys textarea pre-filled with a five-line template).
+import CsrfField from '../CsrfField.astro';
+import FormField from '../FormField.astro';
+import { ROOT_CAUSES } from '../../lib/validation/quality';
+import { v } from '../shipments/forms';
+interface Props { no: string; values?: Record<string, any>; fields?: Record<string, string> }
+const { no, values = {}, fields = {} } = Astro.props;
+const TEMPLATE = 'Why 1: \nWhy 2: \nWhy 3: \nWhy 4: \nWhy 5: ';
+const note = values.root_cause_note !== undefined ? values.root_cause_note : TEMPLATE;
+---
+<form class="form" method="post" action={`/quality/errors/${no}/root-cause`} novalidate>
+  <CsrfField />
+  <FormField id="root_cause_category" label="Root-cause category (6M)" type="select" required value={v(values, 'root_cause_category')} placeholderOption="Select category" options={ROOT_CAUSES.map((c) => ({ value: c, label: c }))} error={fields.root_cause_category} />
+  <FormField id="root_cause_note" label="5 Whys note" type="textarea" rows={6} maxlength={2000} value={note} hint="Write one why per line. Stop when you reach a cause you can fix." error={fields.root_cause_note} />
+  <div class="action-row form-actions"><button class="btn btn--primary" type="submit">Save root cause</button></div>
+</form>
