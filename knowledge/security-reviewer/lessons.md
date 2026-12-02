@@ -17,3 +17,12 @@
   and require deny-by-default for unmatched GETs, not only writes.
 - Security tests live in `tests/security/` with their own vitest config until CI includes them; write them to
   assert the secure behaviour (they fail until fixed) rather than `it.fails`.
+- 2026-12-02 (T-037): **Re-run `npm audit` at every sign-off, not just at the first review.** Two new advisories
+  (cross-spawn critical, tar high; build/dev only) appeared within five days and turned the CI gate red. Triage
+  by checking that the package is not in the function bundle (`.netlify/v1/functions/**/node_modules`), but the
+  gate still has to pass. Fix it, or get the user's explicit risk acceptance.
+- Verify "dev-only" security relaxations in a **real build**: `git archive HEAD | tar -x` into the scratchpad,
+  symlink node_modules, then `astro build`. Grep the chunks for `DEV: false` and the manifest for `"type":"inline"`.
+  Building in a copy doesn't disturb a dev server someone else is running.
+- Look for a second gate besides route matching. The `/_astro/` asset bypass in middleware passes requests on
+  with no user. Keep it narrow (no dot segments). Pages that query data should still check `locals.user`.

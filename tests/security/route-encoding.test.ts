@@ -73,10 +73,11 @@ describe('SEC-01 end to end through runPipeline (in-memory Postgres)', () => {
     expect(r.reachedPage).toBe(false);
   });
 
-  it('control: encoded API paths are refused (API unmatched = 404)', async () => {
+  it('control: encoded API paths match the real route and are refused by role', async () => {
     const r = await getAsViewer('/api/v1/admin/audit%2Dlog');
-    // The decoded path matches the real route, so the Viewer is refused by role (403); an unknown path is 404.
-    expect([403, 404]).toContain(r.status);
+    // After the SEC-01 fix the decoded path matches E-51, so the Viewer is refused by role (403). Sasha T-037:
+    // Diego's relaxation to [403, 404] was correct in substance; tightened back to the exact expected status.
+    expect(r.status).toBe(403);
     expect(r.reachedPage).toBe(false);
   });
 
