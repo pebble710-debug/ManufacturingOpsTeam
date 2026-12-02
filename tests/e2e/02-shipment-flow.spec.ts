@@ -1,53 +1,6 @@
 // Workflow 2 + 4 (AC 1, 2, 3, 12): the full shipment demo flow, ship gate, verifier != packer, lock + correction, KPIs change.
 import { test, expect, type Page } from '@playwright/test';
-import { loginAs, alerts, forcedPost, tileText, type Session } from './helpers.ts';
-
-const CHECKS = ['part_number', 'revision', 'quantity', 'lot', 'labels', 'packing_slip', 'packaging_method'];
-const passAll = async (page: Page) => {
-  for (const k of CHECKS) await page.check(`input[name="checklist[${k}]"][value=pass]`);
-  if (await page.locator('input[name="checklist[coc]"]').count()) await page.check('input[name="checklist[coc]"][value=pass]');
-};
-
-async function createShipment(page: Page, po: string, promise: string): Promise<string> {
-  await page.goto('/shipments/new');
-  await page.click('button:has-text("Save shipment")');
-  await expect(page.locator('.error-summary, [role=alert]').first()).toBeVisible(); // empty form refused
-  await page.selectOption('#customer_id', { index: 1 });
-  await page.fill('#customer_po', po);
-  await page.fill('#order_date', '2026-11-10');
-  await page.fill('#requested_date', promise);
-  await page.fill('#promise_date', promise);
-  await page.selectOption('#lines-0-part_id', { index: 1 });
-  await page.fill('#lines-0-qty_ordered', '5');
-  await page.selectOption('#lines-1-part_id', { index: 2 });
-  await page.fill('#lines-1-qty_ordered', '2');
-  // the form offers a spare blank third row; blank rows are ignored on save
-  for (const d of ['doc_packing_slip', 'doc_bol', 'doc_coc', 'doc_labels']) await page.check(`input[name=${d}]`);
-  await page.click('button:has-text("Save shipment")');
-  await page.waitForURL(/\/shipments\/SH-\d+$/);
-  return page.url().split('/').pop()!;
-}
-
-async function shipIt(page: Page, no: string, lateReason: boolean) {
-  await page.goto(`/shipments/${no}/ship`);
-  await page.selectOption('#carrier_id', { index: 1 });
-  await page.fill('#tracking_number', 'SLP' + Date.now().toString().slice(-9));
-  await page.fill('#packages_count', '1');
-  await page.fill('#total_weight_lb', '4.5');
-  if (lateReason) {
-    await page.click('button:has-text("Ship SH")');
-    expect(await alerts(page)).toMatch(/late reason/i); // refused without a late reason
-    await page.selectOption('#late_reason_id', { index: 1 });
-  }
-  await page.click('button:has-text("Ship SH")');
-  await page.waitForURL(new RegExp(`/shipments/${no}$`));
-}
-
-async function packAndVerify(packer: Session, verifier: Session, no: string) {
-  await packer.page.goto(`/shipments/${no}`);
-  await packer.page.click('#act-mark-ready').catch(() => {});
-  await packer.page.goto(`/shipments/${no}`);
-}
+import { loginAs, alerts, forcedPost, csrf, tileText, createShipment, passAll, shipIt, CHECKS, type Session } from './helpers.ts';
 
 test.describe.serial('shipment demo flow', () => {
   let s1: Session, s2: Session, q: Session, sup: Session;
@@ -162,14 +115,24 @@ test.describe.serial('shipment demo flow', () => {
     await expect(s1.page.locator('body')).toContainText(/Late reason/i);
   });
 
-  test('AC12b: Shipped is locked (edit page refuses, forced POST is 409, API is 409)', async () => {
+  test('AC12b: Shipped is locked (edit page refuses; API PATCH is 409; data unchanged)', async () => {
     const p = s1.page;
     await p.goto(`/shipments/${no}/edit`);
     expect(await p.locator('main').innerText()).toMatch(/can't be edited|cannot be edited|locked/i);
-    const res = await forcedPost(p, `/shipments/${no}/edit`, { customer_po: 'HACK' });
-    expect(res.status(), 'forced POST edit on Shipped shipment').toBe(409);
+    const token = await csrf(p);
+    const api = await p.request.fetch(`/api/v1/shipments/${no}`, {
+      method: 'PATCH', headers: { 'content-type': 'application/json', 'x-csrf-token': token, origin: new URL(p.url()).origin }, data: JSON.stringify({ customer_po: 'HACK' }),
+    });
+    expect(api.status(), 'API PATCH on Shipped shipment').toBe(409);
     await p.goto(`/shipments/${no}`);
     await expect(p.locator('body')).toContainText(PO);
+    await expect(p.locator('body')).not.toContainText('HACK');
+  });
+
+  // BUG-001 (fixed 2026-12-02): the form route now answers 409 for a locked shipment, like the API.
+  test('AC12b (BUG-001): forced form POST to edit a Shipped shipment returns 409', async () => {
+    const res = await forcedPost(s1.page, `/shipments/${no}/edit`, { customer_po: 'HACK' });
+    expect(res.status()).toBe(409);
   });
 
   test('Supervisor correction needs a reason, works, and is audited', async ({ browser }) => {

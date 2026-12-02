@@ -26,6 +26,8 @@ const detail = (await getShipmentDetail(sql, Number(row.id), user as any))!;
 const allowed = can(Astro.locals, 'shipment.write');
 const locked = ['Shipped', 'Cancelled'].includes(detail.status);
 let state: FormState = emptyState;
+// UD-3 / scope AC 12(b): a direct edit of a locked shipment is refused with 409 SHIPMENT_LOCKED.
+if (allowed && locked && Astro.request.method === 'POST') Astro.response.status = 409;
 let ctrl = { add: false, remove: null as number | null };
 if (allowed && !locked && Astro.request.method === 'POST') {
   ctrl = await rowControl(Astro.request);

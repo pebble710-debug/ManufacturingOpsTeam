@@ -93,8 +93,8 @@ python3 .claude/skills/validate-agent-team/validate.py
 - `knowledge/` — one folder per agent
 
 ## Status
-**Phase 2 design and local technical verification complete (2026-11-26); waiting for the user's
-review and go-ahead before full implementation.** ADR-001 (`docs/ADR-001.md`) is accepted
-conditionally; the local PoC passed, while hosted Netlify verification awaits the user's account
-check. Architecture verdict: Ready with conditions (`docs/plan/consistency-review.md`). Plan and
-task status: `docs/plan/status.md`.
+**Version 1 is built and tested locally (2026-12-02).** All V1-CORE screens work against the
+database. Tests: 233 unit/integration tests, 71 Playwright end-to-end tests, security tests and
+`npm audit` (high) all pass, and the build succeeds. The security review signed off after the
+SEC-01 fix. Not yet deployed: a production deploy to Netlify needs the user's approval and the
+account checks in `docs/adr/ADR-002-hosting-and-deploy.md` §12.
