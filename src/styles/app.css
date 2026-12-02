@@ -980,3 +980,7 @@ th[aria-sort="ascending"] .sort-link__icon, th[aria-sort="descending"] .sort-lin
   .site-nav__link[aria-current="page"], .pagination__link[aria-current="page"] { outline: 2px solid Highlight; }
   .legend-swatch { border-top-color: CanvasText; }
 }
+
+/* Utilities added for CSP compliance (SEC-11: no inline style attributes) */
+.is-current { font-weight: 700; }
+.pre-line { white-space: pre-line; }

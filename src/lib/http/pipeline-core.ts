@@ -68,7 +68,13 @@ export async function runPipeline(inp: PipelineInput, next: (locals: Locals) => 
   try {
     if (path === null) return finish(refuse(null, isApiPath, new HttpError(400, 'BAD_REQUEST', 'The request path is not valid.'), requestId));
     // Hashed build assets: never gated, but they still get the security headers.
-    if (path.startsWith('/_astro/')) return finish(await next(emptyLocals(requestId)), false);
+    if (path.startsWith('/_astro/')) {
+      // SEC-09: assets have flat hashed names; any '.'/'..' segment is never a real asset.
+      if (path.split('/').some((seg) => seg === '.' || seg === '..')) {
+        return finish(refuse(null, false, new HttpError(404, 'NOT_FOUND', 'Not found.'), requestId));
+      }
+      return finish(await next(emptyLocals(requestId)), false);
+    }
     const method = request.method.toUpperCase();
     const m = matchRoute(method, path);
     // Step 0: method and route table (deny by default).

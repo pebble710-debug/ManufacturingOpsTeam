@@ -74,7 +74,7 @@ const sortLabel = ({ shipment_no: 'shipment number', customer: 'customer', promi
   </PageHeader>
   <FormAlerts flash={flash} />
   <nav aria-label="Shipment views"><ul class="action-row">
-    {views.map((vw) => <li><a class="btn btn--link" href={vw.href} aria-current={vw.on ? 'true' : undefined} style={vw.on ? 'font-weight:700' : undefined}>{vw.label}</a></li>)}
+    {views.map((vw) => <li><a href={vw.href} aria-current={vw.on ? 'true' : undefined} class:list={['btn', 'btn--link', { 'is-current': vw.on }]}>{vw.label}</a></li>)}
   </ul></nav>
   <FilterBar label="Filter shipments" clearHref="/shipments">
     <FormField id="q" label="Search" type="search" value={qRaw} hint="Shipment no., customer PO or tracking no." error={qRaw && qRaw.length < 2 ? 'Enter at least 2 characters.' : undefined} />

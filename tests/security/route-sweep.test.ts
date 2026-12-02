@@ -172,3 +172,14 @@ describe('CSP: the dev-only style relaxation cannot apply to built or deployed r
     expect(cfg).toMatch(/assetsInlineLimit:\s*0/);
   });
 });
+
+// SEC-09 regression: dot segments under /_astro/ must not bypass the middleware.
+import { describe as d9, it as i9, expect as e9 } from 'vitest';
+import { decodePath as dp9 } from '../../src/lib/auth/routes';
+d9('SEC-09 /_astro/ dot segments', () => {
+  i9('decoded traversal paths contain a dot segment that the pipeline refuses', () => {
+    const p = dp9('/_astro/%252e%252e/admin/audit-log');
+    e9(p).not.toBeNull();
+    e9(p!.split('/').some((s) => s === '..' || s === '.')).toBe(true);
+  });
+});

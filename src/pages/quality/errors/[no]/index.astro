@@ -72,7 +72,7 @@ const CA_STATUS = ['Open', 'In Progress', 'Closed'];
 
   <section aria-labelledby="rc-h"><h2 id="rc-h" class="section-title">Root cause</h2>
     <p>Category (6M): <strong>{e.root_cause_category ?? 'Not set'}</strong></p>
-    {e.root_cause_note && <p style="white-space:pre-line"><strong>5 Whys note:</strong> {e.root_cause_note}</p>}
+    {e.root_cause_note && <p class="pre-line"><strong>5 Whys note:</strong> {e.root_cause_note}</p>}
     {manage && e.status !== 'Closed' && (
       <details class="disclosure"><summary>{e.root_cause_category ? 'Edit root cause' : 'Add root cause'}</summary>
         <RootCauseForm no={no} values={{ root_cause_category: e.root_cause_category ?? '', ...(e.root_cause_note ? { root_cause_note: e.root_cause_note } : {}) }} />
