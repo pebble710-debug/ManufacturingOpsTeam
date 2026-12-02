@@ -13,7 +13,8 @@
 //                      audit_log / login_attempt / session rows. Refuses unless all seeded tables are empty and unused.
 import { existsSync, readFileSync } from 'node:fs';
 import postgres from 'postgres';
-import { resetAndSeed, initReadiness } from '../src/lib/seed/index.ts';
+import { resetAndSeed } from '../src/lib/seed/index.ts';
+import { inspectTarget } from '../src/lib/seed/inspect.ts';
 
 function resolveUrl(): string {
   const fromEnv = process.env.NETLIFY_DB_URL;
@@ -38,39 +39,23 @@ const remote = remoteFlag || !isLocal;
 if (!remote) process.env.APP_ENV = 'local';
 
 const sql = postgres(url, { max: 1, onnotice: () => {} });
-
-/** Read-only inspection of the target. Never prints credentials. */
-async function inspect() {
-  const [db] = await sql<{ name: string; ver: string }[]>`SELECT current_database() AS name, current_setting('server_version') AS ver`;
-  const [t] = await sql<{ settings: string | null; tracking: string | null }[]>`
-    SELECT to_regclass('public.setting')::text AS settings, to_regclass('netlify.migrations')::text AS tracking`;
-  const applied = t.tracking ? (await sql<{ name: string }[]>`SELECT name FROM netlify.migrations ORDER BY name`).map((r) => r.name) : [];
-  let counts: Record<string, number> | null = null;
-  let readiness: Awaited<ReturnType<typeof initReadiness>> | null = null;
-  if (t.settings) {
-    const [c] = await sql<{ users: number; shipments: number; receipts: number; audit_log: number; login_attempt: number; session: number }[]>`
-      SELECT (SELECT count(*)::int FROM app_user) AS users, (SELECT count(*)::int FROM shipment) AS shipments,
-             (SELECT count(*)::int FROM receipt) AS receipts, (SELECT count(*)::int FROM audit_log) AS audit_log,
-             (SELECT count(*)::int FROM login_attempt) AS login_attempt, (SELECT count(*)::int FROM session) AS session`;
-    counts = c;
-    readiness = await initReadiness(sql);
-  }
-  // Fingerprint that this is the ManufacturingOpsTeam schema (not some other app's database).
-  const [fp] = await sql<{ n: number }[]>`
-    SELECT count(*)::int AS n FROM information_schema.tables
-    WHERE table_schema = 'public' AND table_name IN ('shipment','packaging_error','inventory_transaction','cycle_count','app_user','setting')`;
-  return { database: db.name, version: db.ver, schemaPresent: !!t.settings, appliedMigrations: applied, counts, readiness, isOpsSchema: fp.n === 6 };
-}
+let phase = 'connect';
 
 try {
-  const info = await inspect();
+  phase = 'read-only check';
+  const info = await inspectTarget(sql);
   console.log(`Target host "${host}", database "${info.database}" (Postgres ${info.version}), ${remote ? 'REMOTE' : 'local'}.`);
-  console.log(`Schema present: ${info.schemaPresent ? 'yes' : 'NO'}; applied migrations: ${info.appliedMigrations.length ? info.appliedMigrations.join(', ') : '(none recorded)'}.`);
+  console.log(`Schema present: ${info.schemaPresent ? 'yes' : 'NO'}; applied migrations: ${info.appliedMigrations.length ? info.appliedMigrations.join(', ') : '(none found)'}.`);
+  if (info.trackingTable) console.log(`Migration tracking table netlify.migrations columns: ${info.trackingColumns.join(', ') || '(none visible)'}.`);
+  if (info.migrationListNote) console.log(`Note: ${info.migrationListNote}.`);
   console.log(`ManufacturingOpsTeam schema fingerprint: ${info.isOpsSchema ? 'MATCH (6/6 core tables)' : 'NO MATCH'}.`);
   if (info.counts) console.log(`Current rows: ${JSON.stringify(info.counts)}`);
   const resetWouldErase = !!info.counts && Object.values(info.counts).some((n) => n > 0);
   if (info.counts) {
     console.log(`A full reset (--allow-overwrite) would ${resetWouldErase ? 'ERASE existing rows listed above (incl. audit_log/login_attempt/session)' : 'not erase any rows'}.`);
+  }
+  if (info.schemaPresent && !info.readiness) {
+    console.log('Insert-only --init: UNKNOWN (identity counters could not be verified; --init would refuse). Send this output to the team.');
   }
   if (info.readiness) {
     const ok = !Object.keys(info.readiness.nonEmpty).length && !info.readiness.usedIdentity.length;
@@ -95,7 +80,7 @@ try {
     console.error('Use either --init (insert-only) or --allow-overwrite (full reset), not both.');
     process.exit(1);
   }
-  if (initialize && info.readiness && (Object.keys(info.readiness.nonEmpty).length || info.readiness.usedIdentity.length)) {
+  if (initialize && (!info.readiness || Object.keys(info.readiness.nonEmpty).length || info.readiness.usedIdentity.length)) {
     console.error('Refusing --init: the seeded tables are not empty/unused (see above). Nothing was written.');
     process.exit(1);
   }
@@ -103,6 +88,7 @@ try {
     console.error('Refusing to reset: the remote database already contains rows that a reset would erase. Use --init for an insert-only first load, or --allow-overwrite only if you intend to replace everything.');
     process.exit(1);
   }
+  phase = initialize ? 'insert-only initialization (transaction rolled back)' : 'reset and seed (transaction rolled back)';
   console.log(`${initialize ? 'Initializing (insert-only)' : 'Resetting and seeding'} database on host "${host}" (${remote ? 'remote/deployed credential mode' : 'local credential mode'}) ...`);
   const s = await resetAndSeed(
     sql,
@@ -115,7 +101,8 @@ try {
   const warn = Object.entries(s.meta.calibration).filter(([k]) => k.startsWith('WARN'));
   if (warn.length) console.warn('calibration warnings:', JSON.stringify(warn));
 } catch (err) {
-  console.error('seed failed (transaction rolled back):', err instanceof Error ? err.message : err);
+  const msg = err instanceof Error ? err.message : String(err);
+  console.error(`${phase} failed: ${msg}${phase === 'read-only check' || phase === 'connect' ? ' (nothing was written)' : ''}`);
   process.exitCode = 1;
 } finally {
   await sql.end({ timeout: 5 });
