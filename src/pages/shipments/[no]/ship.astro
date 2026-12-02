@@ -51,14 +51,14 @@ const flash = takeF(Astro);
 const carriers = (await listLookup(sql, 'carriers', {})).data as any[];
 const lateReasons = (await listLookup(sql, 'reason-codes', { category: 'late' })).data.map((r: any) => ({ value: String(r.id), label: r.label }));
 // stock per line (US-041): Stock / FG / Shipping locations only, never Hold or Receiving
-const stock: Record<number, { value: string; label: string }[]> = {};
+const stock: Record<number, { value: string; label: string; qty: number; lot: string }[]> = {};
 for (const l of s.lines as any[]) {
   const rows = await sql<{ lot_number: string; location_id: number; code: string; qty: number }[]>`
     SELECT t.lot_number, t.location_id::int AS location_id, loc.code, sum(t.qty_change)::int AS qty
       FROM inventory_transaction t JOIN location loc ON loc.id = t.location_id
      WHERE t.part_id = ${l.part.id} AND loc.active AND loc.type IN ('Stock', 'FG', 'Shipping')
      GROUP BY t.lot_number, t.location_id, loc.code HAVING sum(t.qty_change) > 0 ORDER BY t.lot_number, loc.code`;
-  stock[l.id] = rows.map((r) => ({ value: `${r.lot_number}|${r.location_id}`, label: `${r.lot_number}, ${r.location_id ? r.code : ''}, ${r.qty} available` }));
+  stock[l.id] = rows.map((r) => ({ value: `${r.lot_number}|${r.location_id}`, label: `${r.lot_number}, ${r.code}, ${r.qty} available`, qty: r.qty, lot: r.lot_number }));
 }
 const vals = state.values;
 const shipDate = v(vals, 'ship_date', reportingDate);
@@ -94,7 +94,7 @@ const noStock = (s.lines as any[]).some((l) => stock[l.id].length === 0);
       <ul class="line-rows">
         {(s.lines as any[]).map((l, i) => {
           const p = postedLines[i] ?? {};
-          const def = (l.lot_number && l.location?.id ? `${l.lot_number}|${l.location.id}` : '') || stock[l.id][0]?.value || '';
+          const def = (l.lot_number && l.location?.id ? `${l.lot_number}|${l.location.id}` : '') || (stock[l.id].find((o) => o.lot === l.lot_number && o.qty >= l.qty_ordered) ?? stock[l.id].find((o) => o.qty >= l.qty_ordered) ?? stock[l.id][0])?.value || '';
           const stockErr = err(`lines[${i}].lot_number`) ?? err(`lines[${i}].location_id`);
           return (
             <li class="line-row">
