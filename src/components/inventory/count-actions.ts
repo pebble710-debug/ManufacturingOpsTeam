@@ -13,7 +13,7 @@ type Count = Awaited<ReturnType<typeof getCycleCount>>;
 
 export interface CountPageData { response?: Response; notFound?: boolean; count?: Count; failure: Failure | null; reasons: { id: number; label: string }[] }
 
-export async function countPage(Astro: { request: Request; locals: any; cookies: any; params: Record<string, string | undefined>; response: { status: number } }, action: Action): Promise<CountPageData> {
+export async function countPage(Astro: any, action: Action): Promise<CountPageData> {
   const sql = getSql();
   const no = String(Astro.params.no ?? '');
   const ctx = formCtx(Astro);

@@ -11,7 +11,7 @@ const targetsSchema = z.record(z.string(), z.unknown()).transform((o) =>
 );
 const reportingSchema = z.object({ mode: z.enum(['fixed', 'live'], { error: 'must be fixed or live' }), reporting_date: z.string().optional() }).strict();
 
-export async function settingsPage(Astro: { request: Request; locals: any; cookies: any; response: { status: number } }, action: 'view' | 'targets' | 'reporting') {
+export async function settingsPage(Astro: any, action: 'view' | 'targets' | 'reporting') {
   const sql = getSql();
   const ctx = formCtx(Astro);
   let failure: Failure | null = null;

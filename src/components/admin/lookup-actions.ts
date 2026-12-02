@@ -11,7 +11,7 @@ const anyObject = z.record(z.string(), z.unknown());
 
 export interface LookupPageData { response?: Response; notFound?: boolean; type: string; rows: any[]; failure: Failure | null; failedId: string }
 
-export async function lookupPage(Astro: { request: Request; locals: any; cookies: any; url: URL; params: Record<string, string | undefined>; response: { status: number } }, mode: 'list' | 'new' | 'update'): Promise<LookupPageData> {
+export async function lookupPage(Astro: any, mode: 'list' | 'new' | 'update'): Promise<LookupPageData> {
   const type = String(Astro.params.type ?? '');
   if (!(LOOKUP_TYPES as readonly string[]).includes(type)) return { notFound: true, type, rows: [], failure: null, failedId: '' };
   const sql = getSql();

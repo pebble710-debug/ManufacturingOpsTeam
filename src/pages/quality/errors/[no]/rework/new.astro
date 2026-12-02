@@ -1,0 +1,24 @@
+---
+// S12 Log rework (GET form + POST F-rework-new, E-24).
+import ActionPage from '../../../../../components/quality/ActionPage.astro';
+import ReworkForm from '../../../../../components/quality/ReworkForm.astro';
+import { appLocals } from '../../../../../components/locals';
+import { getSql } from '../../../../../lib/db';
+import { createRework, getError } from '../../../../../lib/services/quality';
+import { createReworkSchema } from '../../../../../lib/validation/quality';
+import { emptyState, submit, toLocalInput } from '../../../../../components/shipments/forms';
+export const prerender = false;
+const { user, reportingDate } = appLocals(Astro.locals);
+const no = Astro.params.no!;
+if (!user) return Astro.redirect(`/login?next=/quality/errors/${no}/rework/new`);
+let state = emptyState;
+if (Astro.request.method === 'POST') {
+  const r = await submit(Astro, { schema: createReworkSchema, prepare: (i) => ({ ...i, error_no: no }), run: (s, u, i) => createRework(s, u, i), redirectTo: `/quality/errors/${no}`, flash: `Rework logged for ${no}.` });
+  if ('response' in r) return r.response;
+  state = r.state;
+}
+let e: any;
+try { e = await getError(getSql(), no); } catch { return Astro.rewrite('/404'); }
+const startedDefault = toLocalInput(new Date(`${reportingDate || new Date().toISOString().slice(0, 10)}T${new Date().toISOString().slice(11, 16)}:00Z`));
+---
+<ActionPage title="Log rework" no={no} state={state}><ReworkForm no={no} shipmentNo={e.shipment.shipment_no} userName={user.displayName} values={state.values} fields={state.fields} startedDefault={startedDefault} /></ActionPage>

@@ -35,7 +35,7 @@ const sql = getSql();
 const flash = takeF(Astro);
 const wanted = (state.values.shipment_no as string | undefined) ?? Astro.url.searchParams.get('shipment') ?? '';
 const row = /^SH-\d{4,}$/.test(wanted) ? await findShipment(sql, { no: wanted }) : undefined;
-const s = row ? await getShipmentDetail(sql, Number(row.id), user) : null;
+const s = row ? await getShipmentDetail(sql, Number(row.id), user as any) : null;
 const vals = state.values;
 const err = (k: string) => state.fields[k];
 const after = s?.status === 'Shipped';

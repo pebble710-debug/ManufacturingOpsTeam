@@ -1,0 +1,26 @@
+---
+// S13 Add corrective action (GET form + POST F-ca-new, E-27).
+import ActionPage from '../../../../../components/quality/ActionPage.astro';
+import CaForm from '../../../../../components/quality/CaForm.astro';
+import { appLocals } from '../../../../../components/locals';
+import { getSql } from '../../../../../lib/db';
+import { createCorrectiveAction, getError } from '../../../../../lib/services/quality';
+import { listLookup } from '../../../../../lib/services/lookups';
+import { createCaSchema } from '../../../../../lib/validation/quality';
+import { emptyState, submit, dateText } from '../../../../../components/shipments/forms';
+export const prerender = false;
+const { user } = appLocals(Astro.locals);
+const no = Astro.params.no!;
+if (!user) return Astro.redirect(`/login?next=/quality/errors/${no}/corrective-actions/new`);
+let state = emptyState;
+if (Astro.request.method === 'POST') {
+  const r = await submit(Astro, { schema: createCaSchema, prepare: (i) => ({ ...i, error_no: no }), run: (s, u, i) => createCorrectiveAction(s, u, i), redirectTo: `/quality/errors/${no}`, flash: `Corrective action added to ${no}.` });
+  if ('response' in r) return r.response;
+  state = r.state;
+}
+const sql = getSql();
+let e: any;
+try { e = await getError(sql, no); } catch { return Astro.rewrite('/404'); }
+const users = (await listLookup(sql, 'users', {})).data.map((u: any) => ({ value: String(u.id), label: `${u.display_name} (${u.role})` }));
+---
+<ActionPage title="Add corrective action" no={no} state={state}><CaForm no={no} users={users} detectedOn={dateText(e.detected_at)} values={state.values} fields={state.fields} /></ActionPage>

@@ -22,7 +22,7 @@ if (!user) return Astro.redirect(`/login?reason=required&next=/shipments/${no}/e
 const sql = getSql();
 const row = await findShipment(sql, { no });
 if (!row) return Astro.rewrite('/404');
-const detail = (await getShipmentDetail(sql, Number(row.id), user))!;
+const detail = (await getShipmentDetail(sql, Number(row.id), user as any))!;
 const allowed = can(Astro.locals, 'shipment.write');
 const locked = ['Shipped', 'Cancelled'].includes(detail.status);
 let state: FormState = emptyState;
@@ -31,6 +31,7 @@ if (allowed && !locked && Astro.request.method === 'POST') {
   ctrl = await rowControl(Astro.request);
   const r = await submit(Astro, {
     schema: updateShipmentSchema, booleans: ['doc_packing_slip', 'doc_bol', 'doc_coc', 'doc_labels'],
+    prepare: (i) => ({ ...i, lines: i.lines ?? [] }),
     run: (s, u, input) => updateShipment(s, u, no, input),
     redirectTo: `/shipments/${no}`, flash: (s: any) => (s.status === 'Rework' ? `Saved. ${no} went back to Rework and must be verified again.` : `Shipment ${no} saved.`),
   });

@@ -18,6 +18,7 @@ export function lineRows(posted: Record<string, any>[] | undefined, ctrl: { add:
   if (ctrl.remove !== null) rows.splice(ctrl.remove, 1);
   if (ctrl.add) rows.push({});
   if (!posted && !fallback.length) rows = [{}, {}, {}];
+  if (ctrl.remove === null) while (rows.length < 3) rows.push({});
   if (rows.length === 0) rows = [{}];
   return rows;
 }

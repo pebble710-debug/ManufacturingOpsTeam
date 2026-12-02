@@ -1,0 +1,17 @@
+---
+// POST /quality/errors/{no}/close.
+import ActionPage from '../../../../components/quality/ActionPage.astro';
+import { appLocals } from '../../../../components/locals';
+import { closeError } from '../../../../lib/services/quality';
+import { z } from '../../../../lib/validation/common';
+import { emptyState, submit } from '../../../../components/shipments/forms';
+export const prerender = false;
+const { user } = appLocals(Astro.locals);
+const no = Astro.params.no!;
+if (!user) return Astro.redirect('/login');
+if (Astro.request.method !== 'POST') return Astro.redirect(`/quality/errors/${no}`);
+const r = await submit(Astro, { schema: z.object({}).strict(), run: (s, u) => closeError(s, u, no), redirectTo: `/quality/errors/${no}`, flash: `${no} is Closed.` });
+if ('response' in r) return r.response;
+const state = r.state ?? emptyState;
+---
+<ActionPage title="Close error" no={no} state={state} />

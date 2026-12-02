@@ -31,7 +31,7 @@ if (Astro.request.method === 'POST' && can(Astro.locals, 'shipment.verify')) {
   if ('response' in r) return r.response;
   state = r.state;
 }
-const s = (await getShipmentDetail(sql, Number(row.id), user))!;
+const s = (await getShipmentDetail(sql, Number(row.id), user as any))!;
 const flash = takeF(Astro);
 const needCoc = s.lines.some((l: any) => l.part.requires_coc);
 const ITEMS: [string, string, string][] = [

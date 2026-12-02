@@ -26,7 +26,7 @@ const problems = failure ? Object.entries(failure.fields).map(([k, m]) => `${k.r
     {LOOKUP_ORDER.map((t) => <li><a class="btn btn--link" href={`/admin/lookups/${t}`} aria-current={t === type ? 'page' : undefined}>{LOOKUP_LABELS[t]}</a></li>)}
   </ul></nav>
   {isAlert(failure) && <Alert variant="error" focusOnLoad>{alertText(failure)}</Alert>}
-  {failure && !isAlert(failure) && <Alert variant="error" focusOnLoad>The change was not saved: {problems.join('; ') || failure.message}.</Alert>}
+  {failure && failure.kind === 'rerender' && <Alert variant="error" focusOnLoad>The change was not saved: {problems.join('; ') || failure.message}.</Alert>}
   {editable && <FilterBar label="Filter records">
     <FormField id="q" label="Search" value={Astro.url.searchParams.get('q') ?? ''} />
     <FormField id="active" label="Show" type="select" value={Astro.url.searchParams.get('active') ?? ''} placeholderOption="All" options={[{ value: 'true', label: 'Active only' }, { value: 'false', label: 'Inactive only' }]} />

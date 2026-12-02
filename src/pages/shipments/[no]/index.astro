@@ -24,7 +24,7 @@ if (!user) return Astro.redirect(`/login?reason=required&next=/shipments/${no}`)
 const sql = getSql();
 const row = /^SH-\d{4,}$/.test(no) ? await findShipment(sql, { no }) : undefined;
 if (!row) return Astro.rewrite('/404');
-const s = (await getShipmentDetail(sql, Number(row.id), user))!;
+const s = (await getShipmentDetail(sql, Number(row.id), user as any))!;
 const holdReasons = (await listLookup(sql, 'reason-codes', { category: 'hold' })).data.map((r: any) => ({ value: String(r.id), label: r.label }));
 const flash = takeF(Astro);
 const allowed = new Set<string>(s.allowed_actions);

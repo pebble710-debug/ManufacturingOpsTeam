@@ -22,6 +22,7 @@ if (allowed && Astro.request.method === 'POST') {
   ctrl = await rowControl(Astro.request);
   const r = await submit(Astro, {
     schema: createShipmentSchema, booleans: ['doc_packing_slip', 'doc_bol', 'doc_coc', 'doc_labels'],
+    prepare: (i) => ({ ...i, lines: i.lines ?? [] }),
     run: (sql, u, input) => createShipment(sql, u, input),
     redirectTo: (s: any) => `/shipments/${s.shipment_no}`, flash: (s: any) => `Shipment ${s.shipment_no} created. Next: mark it Ready to Pack.`,
   });

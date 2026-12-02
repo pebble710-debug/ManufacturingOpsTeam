@@ -1,0 +1,17 @@
+---
+// POST /quality/errors/{no}/rework/{rid}/complete (F-rework-complete, E-25).
+import ActionPage from '../../../../../../components/quality/ActionPage.astro';
+import { appLocals } from '../../../../../../components/locals';
+import { completeRework } from '../../../../../../lib/services/quality';
+import { completeReworkSchema } from '../../../../../../lib/validation/quality';
+import { emptyState, submit } from '../../../../../../components/shipments/forms';
+export const prerender = false;
+const { user } = appLocals(Astro.locals);
+const { no, rid } = Astro.params as { no: string; rid: string };
+if (!user) return Astro.redirect('/login');
+if (Astro.request.method !== 'POST' || !/^\d+$/.test(rid)) return Astro.redirect(`/quality/errors/${no}`);
+const r = await submit(Astro, { schema: completeReworkSchema, run: (s, u, i) => completeRework(s, u, Number(rid), i), redirectTo: `/quality/errors/${no}`, flash: 'Rework completed.' });
+if ('response' in r) return r.response;
+const state = r.state ?? emptyState;
+---
+<ActionPage title="Complete rework" no={no} state={state} />

@@ -4,7 +4,7 @@ import { handleForm, type FormOptions, type FormOutcome } from '../../lib/http/f
 import { takeFlash, type Flash } from '../../lib/http/respond';
 import type { FieldError } from '../types';
 
-type AstroLike = { request: Request; locals: any; cookies: any; response: { status: number } };
+type AstroLike = any;
 
 export const fid = (key: string): string => key.replace(/[[\].]+/g, '-').replace(/-$/, '');
 

@@ -33,7 +33,7 @@ if (allowed && Astro.request.method === 'POST') {
   if ('response' in r) return r.response;
   state = r.state;
 }
-const s = (await getShipmentDetail(sql, Number(row.id), user))!;
+const s = (await getShipmentDetail(sql, Number(row.id), user as any))!;
 const flash = takeF(Astro);
 const shipped = s.status === 'Shipped';
 const carriers = (await listLookup(sql, 'carriers', {})).data as any[];
