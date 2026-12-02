@@ -1,5 +1,6 @@
 // JSON response helpers and PRG flash messages for the form surface.
 import { HttpError, envelope } from './errors';
+import { isDevServer } from '../env';
 
 export function json(status: number, body: unknown, headers: Record<string, string> = {}): Response {
   return new Response(status === 204 ? null : JSON.stringify(wire(body)), {
@@ -43,7 +44,7 @@ export interface CookieJar {
 }
 
 export function setFlash(cookies: CookieJar, flash: Flash): void {
-  cookies.set(FLASH_COOKIE, Buffer.from(JSON.stringify(flash)).toString('base64url'), { path: '/', httpOnly: true, sameSite: 'lax', maxAge: 60 });
+  cookies.set(FLASH_COOKIE, Buffer.from(JSON.stringify(flash)).toString('base64url'), { path: '/', httpOnly: true, secure: !isDevServer(), sameSite: 'lax', maxAge: 60 });
 }
 export function takeFlash(cookies: CookieJar): Flash | null {
   const c = cookies.get(FLASH_COOKIE);

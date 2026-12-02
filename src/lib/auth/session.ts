@@ -96,3 +96,8 @@ export async function deleteUserSessions(tx: Sql, userId: number): Promise<void>
 export async function purgeExpiredSessions(sql: Sql, now: Date): Promise<void> {
   await sql`DELETE FROM session WHERE expires_at < ${now} OR last_seen_at < ${new Date(now.getTime() - IDLE_MS)}`;
 }
+
+/** Deletes the session cookie with the same attributes it was set with (a __Host- cookie needs Secure to be removed). */
+export function clearSessionCookie(cookies: { delete(name: string, options?: any): void }, dev: boolean = isDevServer()): void {
+  cookies.delete(sessionCookieName(dev), { path: '/', httpOnly: true, secure: !dev, sameSite: 'lax' });
+}

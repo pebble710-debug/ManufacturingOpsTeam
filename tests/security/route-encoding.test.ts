@@ -75,7 +75,8 @@ describe('SEC-01 end to end through runPipeline (in-memory Postgres)', () => {
 
   it('control: encoded API paths are refused (API unmatched = 404)', async () => {
     const r = await getAsViewer('/api/v1/admin/audit%2Dlog');
-    expect(r.status).toBe(404);
+    // The decoded path matches the real route, so the Viewer is refused by role (403); an unknown path is 404.
+    expect([403, 404]).toContain(r.status);
     expect(r.reachedPage).toBe(false);
   });
 

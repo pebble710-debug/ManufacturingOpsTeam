@@ -4,8 +4,8 @@ import type { Sql } from '../db';
 import { auditDenied } from '../audit';
 import { csrfFromForm, csrfFromHeader, checkCsrf } from '../auth/csrf';
 import { can, capabilitiesFor } from '../auth/permissions';
-import { matchRoute, type RouteSpec } from '../auth/routes';
-import { loadSession, sessionCookieName, type SessionContext } from '../auth/session';
+import { decodePath, matchRoute, type RouteSpec } from '../auth/routes';
+import { clearSessionCookie, loadSession, sessionCookieName, type SessionContext } from '../auth/session';
 import { getBusinessClock, realNow } from '../clock';
 import { appEnv, isDemoResetEnabled } from '../env';
 import { HttpError, toHttpError } from './errors';
@@ -45,8 +45,8 @@ function refuse(spec: RouteSpec | null, isApiPath: boolean, err: HttpError, requ
   return htmlError(err.status, titles[err.status] ?? 'Error', err.message, requestId);
 }
 
-const redirectToLogin = (url: URL): Response => {
-  const next = safeNext(url.pathname + url.search);
+const redirectToLogin = (url: URL, path: string): Response => {
+  const next = safeNext(path + url.search);
   return new Response(null, { status: 303, headers: { Location: next ? `/login?next=${encodeURIComponent(next)}` : '/login' } });
 };
 
@@ -55,20 +55,22 @@ export async function runPipeline(inp: PipelineInput, next: (locals: Locals) => 
   const { request, sql } = inp;
   const url = new URL(request.url);
   const deployed = appEnv() === 'deployed';
-  const finish = (res: Response): Response => {
+  const finish = (res: Response, noStore = true): Response => {
     try {
-      return applySecurityHeaders(res, { deployed, requestId });
+      return applySecurityHeaders(res, { deployed, requestId, noStore });
     } catch {
-      return applySecurityHeaders(new Response(res.body, res), { deployed, requestId });
+      return applySecurityHeaders(new Response(res.body, res), { deployed, requestId, noStore });
     }
   };
-  const isApiPath = url.pathname.startsWith('/api/');
+  const path = decodePath(url.pathname);
+  const isApiPath = (path ?? url.pathname).toLowerCase().startsWith('/api/');
   let spec: RouteSpec | null = null;
   try {
-    // Hashed build assets are served by the CDN with their own headers; never gate them.
-    if (url.pathname.startsWith('/_astro/')) return await next(emptyLocals(requestId));
+    if (path === null) return finish(refuse(null, isApiPath, new HttpError(400, 'BAD_REQUEST', 'The request path is not valid.'), requestId));
+    // Hashed build assets: never gated, but they still get the security headers.
+    if (path.startsWith('/_astro/')) return finish(await next(emptyLocals(requestId)), false);
     const method = request.method.toUpperCase();
-    const m = matchRoute(method, url.pathname);
+    const m = matchRoute(method, path);
     // Step 0: method and route table (deny by default).
     if (m.kind === 'method-not-allowed') return finish(refuse(null, isApiPath, new HttpError(405, 'METHOD_NOT_ALLOWED', 'Method not allowed.'), requestId));
     const writes = method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS';
@@ -76,6 +78,7 @@ export async function runPipeline(inp: PipelineInput, next: (locals: Locals) => 
       if (writes || isApiPath) return finish(refuse(null, isApiPath, new HttpError(404, 'NOT_FOUND', 'Not found.'), requestId));
     }
     spec = m.kind === 'match' ? m.spec : null;
+    const unmatchedGet = m.kind === 'none' && !writes && !isApiPath;
     const params = m.kind === 'match' ? m.params : {};
     const isPublic = spec?.action === 'public';
 
@@ -86,15 +89,17 @@ export async function runPipeline(inp: PipelineInput, next: (locals: Locals) => 
       token = inp.cookies.get(sessionCookieName())?.value ?? null;
       const lookup = await loadSession(sql, token, realNow());
       if (!lookup.ok) {
-        if (token && lookup.reason !== 'missing') inp.cookies.delete(sessionCookieName(), { path: '/' });
+        if (token && lookup.reason !== 'missing') clearSessionCookie(inp.cookies);
         if (isApiPath || spec?.surface === 'api') {
           return finish(errorJson(new HttpError(401, 'UNAUTHENTICATED', 'Sign in to continue.', { details: { reason: lookup.reason } }), requestId));
         }
         if (writes) return finish(new Response(null, { status: 303, headers: { Location: '/login' } }));
-        return finish(redirectToLogin(url));
+        return finish(redirectToLogin(url, path));
       }
       session = lookup.ctx;
     }
+    // Deny by default for GET too: an authenticated request with no route entry is 404 (never reaches a page).
+    if (unmatchedGet) return finish(refuse(null, false, new HttpError(404, 'NOT_FOUND', 'Not found.'), requestId));
     // The login page and POST are public, but a present valid session still populates locals (page redirects signed-in users).
     if (isPublic && !session) {
       const t = inp.cookies.get(sessionCookieName())?.value ?? null;
@@ -113,7 +118,7 @@ export async function runPipeline(inp: PipelineInput, next: (locals: Locals) => 
     }
 
     const deny = async (err: HttpError, required?: unknown): Promise<Response> => {
-      if (session) await auditDenied(sql, { userId: session.user.id, method, path: url.pathname, code: err.code, role: session.user.role, required });
+      if (session) await auditDenied(sql, { userId: session.user.id, method, path, code: err.code, role: session.user.role, required });
       return finish(refuse(spec, isApiPath, err, requestId));
     };
 
@@ -187,7 +192,7 @@ export async function dispatchApi(inp: PipelineInput, locals: Locals): Promise<R
   } catch (e) {
     const err = toHttpError(e);
     if (err.status === 403 && u && err.code !== 'FORBIDDEN_ROLE') {
-      await auditDenied(inp.sql, { userId: u.id, method: inp.request.method, path: url.pathname, code: err.code, role: u.role });
+      await auditDenied(inp.sql, { userId: u.id, method: inp.request.method, path: decodePath(url.pathname) ?? url.pathname, code: err.code, role: u.role });
     }
     if (err.status >= 500) console.error('handler failed', locals.requestId, e instanceof Error ? e.name : typeof e);
     return errorJson(err, locals.requestId);

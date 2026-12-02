@@ -1,7 +1,7 @@
 // JSON API handlers keyed by route id (src/lib/auth/routes.ts). Pure glue: parse -> Zod -> service -> response.
 import type { Sql } from '../db';
 import type { SessionContext } from '../auth/session';
-import { sessionCookieName, sessionCookieOptions } from '../auth/session';
+import { clearSessionCookie, sessionCookieName, sessionCookieOptions } from '../auth/session';
 import { login } from '../auth/login';
 import { realNow } from '../clock';
 import { HttpError, validation } from './errors';
@@ -57,7 +57,7 @@ const detail = async (c: ApiCtx, id: number) => {
 };
 
 function clearCookie(c: ApiCtx) {
-  c.cookies.delete(sessionCookieName(), { path: '/' });
+  clearSessionCookie(c.cookies);
 }
 
 const loginBody = z.object({ username: zStr(1, 64), password: z.string({ error: 'is required' }).min(1, { error: 'is required' }).max(200, { error: 'is too long' }) }).strict();

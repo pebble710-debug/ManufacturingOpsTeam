@@ -137,6 +137,22 @@ const TABLE: T[] = [
   ['P-lookups', 'GET', '/admin/lookups/:type', 'page', 'lookup.manage'],
   ['P-lookup-new', 'GET', '/admin/lookups/:type/new', 'page', 'lookup.manage'],
   ['P-audit', 'GET', '/admin/audit-log', 'page', 'audit.read'],
+  ['P-404', 'GET', '/404', 'page', 'session'],
+  ['P-500', 'GET', '/500', 'page', 'session'],
+  ['P-packaging-errors', 'GET', '/packaging-errors', 'page', 'records.read'],
+  ['P-transactions', 'GET', '/inventory/transactions', 'page', 'records.read'],
+  ['P-count-approve', 'GET', '/inventory/cycle-counts/:no/approve', 'page', 'count.approve'],
+  ['P-count-entries', 'GET', '/inventory/cycle-counts/:no/entries', 'page', 'count.enter'],
+  ['P-count-submit', 'GET', '/inventory/cycle-counts/:no/submit', 'page', 'count.enter'],
+  ['P-settings-targets', 'GET', '/admin/settings/targets', 'page', 'settings.targets'],
+  ['P-settings-reporting', 'GET', '/admin/settings/reporting', 'page', 'settings.reporting'],
+  ['P-lookup-edit', 'GET', '/admin/lookups/:type/:id', 'page', 'lookup.manage'],
+  ['P-act-mark-ready', 'GET', '/shipments/:no/actions/mark-ready', 'page', 'shipment.mark-ready'],
+  ['P-act-start-packing', 'GET', '/shipments/:no/actions/start-packing', 'page', 'shipment.start-packing'],
+  ['P-act-hold', 'GET', '/shipments/:no/actions/hold', 'page', 'shipment.hold'],
+  ['P-act-release', 'GET', '/shipments/:no/actions/release', 'page', 'shipment.release'],
+  ['P-act-cancel', 'GET', '/shipments/:no/actions/cancel', 'page', 'shipment.cancel'],
+  ['P-act-reopen', 'GET', '/shipments/:no/actions/reopen', 'page', 'shipment.reopen'],
   ['P-demo-reset', 'GET', '/admin/demo-reset', 'page', 'demo.reset', 'DEMO_RESET_ENABLED'],
 ];
 
@@ -147,6 +163,22 @@ const COMPILED = ROUTES.map((spec) => ({
   parts: spec.pattern.split('/').filter(Boolean),
 }));
 
+/** Decodes the path the way Astro routes on it: decodeURI until stable (max 10); null when it cannot be decoded. */
+export function decodePath(pathname: string): string | null {
+  let cur = pathname;
+  for (let i = 0; i < 10; i++) {
+    let next: string;
+    try {
+      next = decodeURI(cur);
+    } catch {
+      return null;
+    }
+    if (next === cur) return /[\u0000-\u001f\u007f\\]/.test(cur) ? null : cur;
+    cur = next;
+  }
+  return null;
+}
+
 export type Match =
   | { kind: 'match'; spec: RouteSpec; params: Record<string, string> }
   | { kind: 'method-not-allowed' }
@@ -154,7 +186,9 @@ export type Match =
 
 /** Matches (method, pathname). A known pattern with another method gives 'method-not-allowed'. */
 export function matchRoute(method: string, pathname: string): Match {
-  const path = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
+  const decoded = decodePath(pathname);
+  if (decoded === null) return { kind: 'none' };
+  const path = decoded.length > 1 ? decoded.replace(/\/+$/, '') : decoded;
   const segs = path.split('/').filter(Boolean);
   const m = method === 'HEAD' ? 'GET' : method;
   let patternSeen = false;
