@@ -1,0 +1,77 @@
+---
+// Agents (read-only): the AI software team that built this application.
+// Static data from components/agents-data.ts (generated from .claude/agents/*.md; see docs/agent-brains.md).
+// No database access, no user input, no AI calls, and no private knowledge documents.
+import AppLayout from '../layouts/AppLayout.astro';
+import PageHeader from '../components/PageHeader.astro';
+import { appLocals } from '../components/locals';
+import { agents } from '../components/agents-data';
+
+export const prerender = false;
+
+const { user } = appLocals(Astro.locals);
+// Signed-in only; middleware also enforces this (same access as Resources).
+if (!user) return Astro.redirect('/login?reason=required&next=/agents');
+
+const lifecycle = [
+  { phase: 'Plan', who: 'Priya', what: 'Turns the approved scope into user stories with testable acceptance criteria.' },
+  { phase: 'Architecture', who: 'Marcus (with Sasha and Theo)', what: 'Records decisions in ADRs. No implementation starts until the stack decision is accepted.' },
+  { phase: 'Design', who: 'Dana, Maya, Diego', what: 'Database schema, UI specification and API contract. These become contracts for the builders.' },
+  { phase: 'Foundation', who: 'Theo, Dana, Diego', what: 'Project skeleton, CI, migrations, fictional seed data, login and roles.' },
+  { phase: 'Features', who: 'Diego, Felix, Kenji', what: 'Shipments, packaging quality, inventory, KPIs, dashboard and reports.' },
+  { phase: 'Verify', who: 'Quinn, Sasha', what: 'Automated and end-to-end tests, plus a security review. Critical and High findings block release.' },
+  { phase: 'Release', who: 'Theo', what: 'Netlify deployment, only with the user\'s explicit approval and on the Free plan.' },
+];
+---
+<AppLayout title="Agents" description="The 12 AI software agents that designed, built and tested this demonstration application.">
+  <PageHeader title="Agents" crumbs={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Agents' }]} />
+  <p class="lead prose">This application was planned, built and tested by a team of 12 specialized AI software agents (Claude Code subagents), coordinated by an orchestrator and directed by a human project owner. This page is read-only. All manufacturing data in the application is fictional.</p>
+
+  <section class="page-section" aria-labelledby="how-heading">
+    <h2 id="how-heading">How the orchestrator coordinates the team</h2>
+    <div class="stack">
+      <p class="prose">Olivia, the orchestrator, turns each request from the project owner into numbered tasks with acceptance criteria and dependencies, then delegates each task to the specialist who owns that area. Independent tasks run in parallel, and each agent works only in its own files. Dependent tasks wait for their inputs. Every agent returns a standard hand-off: status, files changed, how to verify, decisions and open risks. Olivia re-runs the checks herself before accepting the work.</p>
+      <ul class="stack stack--sm prose">
+        <li><strong>Gates:</strong> architecture decisions before code, API contract before screens, KPI module before charts, and a security review before any deployment.</li>
+        <li><strong>Conflicts:</strong> scope questions go to Priya and the project owner; technical questions go to Marcus.</li>
+        <li><strong>Human control:</strong> scope changes, pushes to the main branch, and production deployments need the project owner's explicit approval.</li>
+        <li><strong>Memory:</strong> each agent keeps durable lessons and decisions in its own knowledge folder and reads them at the start of every task.</li>
+      </ul>
+      <div class="table-wrap">
+        <table class="table table--compact">
+          <caption class="visually-hidden">Software development lifecycle phases and the agents who lead them</caption>
+          <thead><tr><th scope="col">Phase</th><th scope="col">Lead agents</th><th scope="col">What happens</th></tr></thead>
+          <tbody>
+            {lifecycle.map((p) => (<tr><th scope="row">{p.phase}</th><td>{p.who}</td><td>{p.what}</td></tr>))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section class="page-section" aria-labelledby="team-heading">
+    <h2 id="team-heading">The team ({agents.length} agents)</h2>
+    <p class="text-muted">Models: <strong>opus</strong> handles coordination, architecture, security and agent design. <strong>sonnet</strong> handles implementation, design, testing and DevOps.</p>
+    <ul class="grid grid--auto" role="list" data-testid="agent-list">
+      {agents.map((a) => (
+        <li class="card" data-agent={a.id}>
+          <article class="stack stack--sm" aria-labelledby={`agent-${a.id}`}>
+            <h3 class="card__title" id={`agent-${a.id}`}>{a.person} <span class="text-muted">— {a.role}</span></h3>
+            <p class="cluster cluster--sm">
+              <span class="badge badge--info">Model: {a.model}</span>
+              <span class="text-small text-muted text-mono">{a.id}</span>
+            </p>
+            <p><strong>Personality:</strong> {a.personality}</p>
+            <p><strong>Mission:</strong> {a.mission}</p>
+            <div>
+              <p><strong>Main responsibilities:</strong></p>
+              <ul class="stack stack--sm">
+                {a.responsibilities.map((r) => <li>{r}</li>)}
+              </ul>
+            </div>
+          </article>
+        </li>
+      ))}
+    </ul>
+  </section>
+</AppLayout>

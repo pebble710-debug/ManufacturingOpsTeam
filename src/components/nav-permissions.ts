@@ -35,6 +35,7 @@ export function navFor(role: Role): NavGroup[] {
     { label: 'Reports', href: '/reports' },
   ];
   if (adminItems.length) nav.push({ label: 'Admin', children: adminItems });
+  nav.push({ label: 'Agents', href: '/agents' });
   nav.push({ label: 'Resources', href: '/resources' });
   return nav;
 }

@@ -111,6 +111,7 @@ const TABLE: T[] = [
   ['P-home', 'GET', '/', 'page', 'session'],
   ['P-dashboard', 'GET', '/dashboard', 'page', 'dashboard.read'],
   ['P-resources', 'GET', '/resources', 'page', 'resources.read'],
+  ['P-agents', 'GET', '/agents', 'page', 'resources.read'],
   ['P-ship-new', 'GET', '/shipments/new', 'page', 'shipment.write'],
   ['P-ship-list', 'GET', '/shipments', 'page', 'records.read'],
   ['P-ship-edit', 'GET', '/shipments/:no/edit', 'page', 'shipment.write'],
