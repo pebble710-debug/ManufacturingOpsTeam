@@ -59,3 +59,9 @@ from the orchestrator (Olivia).
 **Validation:**
 - `validate.py`: PASS (12 agents, 19 skills, 0 warnings).
 - `claude plugin validate .claude/agents`: passed.
+
+## 2026-12-03 — Agent documentation (agent-builder, Ada)
+- Added `docs/agent-brains.md`, generated from the 12 agent files: identity, personality, model, mission, skills and knowledge files, with an explanation of the "brain" layers.
+- Added `knowledge/orchestrator/lessons.md` from documented project history (build plan, commits, hand-offs).
+- Moved Marcus's lessons verbatim from `knowledge/software-architect/README.md` to `knowledge/software-architect/lessons.md` (diff-checked); the README now points to it.
+- No agent definitions, skills or application code changed. Validator: PASS.
