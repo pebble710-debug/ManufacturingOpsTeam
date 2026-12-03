@@ -138,7 +138,14 @@ describe('write-request pipeline order (contract 1.3)', () => {
   });
 });
 
-describe('S-02/T-10: every API write route is refused for roles without the action (403 + audit), demo reset is 404 when disabled', () => {
+describe('S-02/T-10: every API write route is refused for roles without the action (403 + audit), feature-flagged routes are 404 when disabled', () => {
+  // Feature-flagged routes (demo reset, agent chat, agent changes) are absent (404 FEATURE_DISABLED) for every role while
+  // their switch is off; the flag check intentionally runs before the role check. Force the switches off here so the
+  // result never depends on the machine's environment.
+  const FLAGS = ['DEMO_RESET_ENABLED', 'AGENT_CHAT_ENABLED', 'AGENT_CHANGES_ENABLED'] as const;
+  const savedFlags: Record<string, string | undefined> = {};
+  beforeAll(() => { for (const f of FLAGS) { savedFlags[f] = process.env[f]; delete process.env[f]; } });
+  afterAll(() => { for (const f of FLAGS) (savedFlags[f] === undefined ? delete process.env[f] : (process.env[f] = savedFlags[f])); });
   const writes = ROUTES.filter((r) => r.surface === 'api' && r.method !== 'GET' && r.id !== 'E-02' && r.id !== 'E-03');
   const fill = (p: string) => p.replace(':id', '1').replace(':type', 'parts').replace(':lot', 'L2611-004').replace(':chart', 'C1');
   for (const role of ['viewer', 'admin', 'shipper1', 'receiver', 'quality', 'supervisor']) {
@@ -149,7 +156,7 @@ describe('S-02/T-10: every API write route is refused for roles without the acti
         const before = await denials();
         const res = await c.call(r.method, fill(r.pattern), {});
         const allowed = r.action !== 'public' && can(rl, r.action);
-        if (r.flag === 'DEMO_RESET_ENABLED') { expect(res.status, r.id).toBe(404); expect(res.body.error.code).toBe('FEATURE_DISABLED'); continue; }
+        if (r.flag) { expect(res.status, `${role} ${r.id}`).toBe(404); expect(res.body.error.code, `${role} ${r.id}`).toBe('FEATURE_DISABLED'); continue; }
         if (!allowed) {
           expect(res.status, `${role} ${r.id}`).toBe(403);
           expect(res.body.error.code, `${role} ${r.id}`).toBe('FORBIDDEN_ROLE');
@@ -161,6 +168,55 @@ describe('S-02/T-10: every API write route is refused for roles without the acti
     });
   }
   it('every role set is consistent with the permission map', () => expect(ALL_ROLES).toHaveLength(6));
+});
+
+describe('agent routes with their feature switches ENABLED: only allow-listed Admins pass', () => {
+  // With the switches on, the base role check must refuse every non-Admin role (403 FORBIDDEN_ROLE + audit), and an
+  // Admin who is not on the exact allowlists is still refused by the service. Allowlists are empty here, so no request
+  // can reach Anthropic or GitHub.
+  const KEYS = ['AGENT_CHAT_ENABLED', 'AGENT_CHANGES_ENABLED', 'AGENT_CHAT_ALLOWED_USERS', 'AGENT_CHANGES_ALLOWED_USERS'] as const;
+  const saved: Record<string, string | undefined> = {};
+  beforeAll(() => {
+    for (const k of KEYS) saved[k] = process.env[k];
+    process.env.AGENT_CHAT_ENABLED = 'true';
+    process.env.AGENT_CHANGES_ENABLED = 'true';
+    process.env.AGENT_CHAT_ALLOWED_USERS = '';
+    process.env.AGENT_CHANGES_ALLOWED_USERS = '';
+  });
+  afterAll(() => { for (const k of KEYS) (saved[k] === undefined ? delete process.env[k] : (process.env[k] = saved[k])); });
+  const agentRoutes = ROUTES.filter((r) => r.flag === 'AGENT_CHAT_ENABLED' || r.flag === 'AGENT_CHANGES_ENABLED');
+  it('covers the three agent routes', () => expect(agentRoutes.map((r) => r.id).sort()).toEqual(['E-54', 'E-55', 'E-56']));
+  for (const role of ['viewer', 'shipper1', 'shipper2', 'receiver', 'quality', 'supervisor']) {
+    it(`${role}: refused with 403 FORBIDDEN_ROLE (+ audit) on every agent route`, async () => {
+      const c = env.as(role);
+      for (const r of agentRoutes) {
+        const before = await denials();
+        const res = await c.call(r.method, r.pattern, {});
+        expect(res.status, `${role} ${r.id}`).toBe(403);
+        expect(res.body.error.code, `${role} ${r.id}`).toBe('FORBIDDEN_ROLE');
+        expect(await denials(), `${role} ${r.id} audit`).toBe(before + 1);
+      }
+    });
+  }
+  it('admin not on the allowlists: passes the role check but is refused by the service (403, not authorized)', async () => {
+    const c = env.as('admin');
+    const chat = await c.call('POST', '/api/v1/agents/chat', { agent_id: 'qa-tester', message: 'hi' });
+    expect(chat.status).toBe(403);
+    expect(chat.body.error.code).toBe('AGENT_CHAT_NOT_AUTHORIZED');
+    const propose = await c.call('POST', '/api/v1/agents/changes/propose', { agent_id: 'ux-ui-designer', path: 'src/styles/app.css', request: 'x' });
+    expect(propose.status).toBe(403);
+    expect(propose.body.error.code).toBe('AGENT_CHANGES_NOT_AUTHORIZED');
+    const approve = await c.call('POST', '/api/v1/agents/changes/approve', { proposal_id: 1, content_sha256: 'a'.repeat(64) });
+    expect(approve.status).toBe(403);
+    expect(approve.body.error.code).toBe('AGENT_CHANGES_NOT_AUTHORIZED');
+  });
+  it('the agent routes still require the CSRF token when enabled', async () => {
+    for (const r of agentRoutes) {
+      const res = await env.as('admin').call(r.method, r.pattern, {}, { csrf: null });
+      expect(res.status, r.id).toBe(403);
+      expect(res.body.error.code, r.id).not.toBe('FORBIDDEN_ROLE');
+    }
+  });
 });
 
 describe('page pipeline (form surface)', () => {
