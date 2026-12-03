@@ -9,7 +9,7 @@ export interface RouteSpec {
   pattern: string;
   surface: Surface;
   action: ActionKey | 'public';
-  flag?: 'DEMO_RESET_ENABLED';
+  flag?: 'DEMO_RESET_ENABLED' | 'AGENT_CHAT_ENABLED';
 }
 
 type T = [string, RouteSpec['method'], string, Surface, ActionKey | 'public', RouteSpec['flag']?];
@@ -69,6 +69,7 @@ const TABLE: T[] = [
   ['E-50', 'GET', `${A}/reports/:id`, 'api', 'records.read'],
   ['E-51', 'GET', `${A}/admin/audit-log`, 'api', 'audit.read'],
   ['E-52', 'POST', `${A}/admin/demo-reset`, 'api', 'demo.reset', 'DEMO_RESET_ENABLED'],
+  ['E-54', 'POST', `${A}/agents/chat`, 'api', 'agent.chat', 'AGENT_CHAT_ENABLED'],
 
   // ---- HTML form routes (contract section 1.12; POST only, urlencoded + _csrf) ----
   ['F-login', 'POST', '/login', 'public', 'public'],

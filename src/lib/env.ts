@@ -12,3 +12,29 @@ export function isDemoResetEnabled(): boolean {
 export function isDevServer(): boolean {
   return import.meta.env?.DEV === true;
 }
+
+// ----------------------------------------------------------------------------- AI agent chat (paid API)
+// Off by default. Enabled only when AGENT_CHAT_ENABLED is exactly "true"; usable only by Admin users whose
+// username is listed in AGENT_CHAT_ALLOWED_USERS (comma-separated). ANTHROPIC_API_KEY is read only on the server.
+export function isAgentChatEnabled(): boolean {
+  return process.env.AGENT_CHAT_ENABLED === 'true';
+}
+export function agentChatAllowedUsers(): Set<string> {
+  return new Set(
+    (process.env.AGENT_CHAT_ALLOWED_USERS ?? '')
+      .split(',')
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean),
+  );
+}
+function intEnv(name: string, def: number, min: number, max: number): number {
+  const n = Number(process.env[name]);
+  return Number.isInteger(n) && n >= min && n <= max ? n : def;
+}
+/** Spending limits (defaults are conservative for a class demo). */
+export function agentChatLimits(): { perUserPerHour: number; globalPerDay: number } {
+  return {
+    perUserPerHour: intEnv('AGENT_CHAT_MAX_PER_USER_HOUR', 10, 1, 100),
+    globalPerDay: intEnv('AGENT_CHAT_MAX_PER_DAY', 50, 1, 1000),
+  };
+}

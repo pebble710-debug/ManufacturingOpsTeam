@@ -18,9 +18,9 @@ function matrix(): Record<string, Role[]> {
   return out;
 }
 
-describe('S-01: permission map equals the permissions matrix (P-01..P-29)', () => {
+describe('S-01: permission map equals the permissions matrix (P-01..P-30)', () => {
   const m = matrix();
-  it('has all 29 rows', () => expect(Object.keys(m)).toHaveLength(29));
+  it('has all 30 rows', () => expect(Object.keys(m)).toHaveLength(30));
   for (const [key, entry] of Object.entries(PERMISSIONS)) {
     it(`${entry.matrix} ${key}`, () => {
       expect([...entry.roles].sort()).toEqual([...m[entry.matrix]].sort());

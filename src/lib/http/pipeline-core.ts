@@ -7,7 +7,7 @@ import { can, capabilitiesFor } from '../auth/permissions';
 import { decodePath, matchRoute, type RouteSpec } from '../auth/routes';
 import { clearSessionCookie, loadSession, sessionCookieName, type SessionContext } from '../auth/session';
 import { getBusinessClock, realNow } from '../clock';
-import { appEnv, isDemoResetEnabled } from '../env';
+import { appEnv, isAgentChatEnabled, isDemoResetEnabled } from '../env';
 import { HttpError, toHttpError } from './errors';
 import { checkContentType, checkOrigin, safeNext } from './pipeline';
 import { errorJson } from './respond';
@@ -119,7 +119,7 @@ export async function runPipeline(inp: PipelineInput, next: (locals: Locals) => 
     }
 
     // Step 1b: feature flag (E-52: before CSRF; the feature is absent for every role).
-    if (spec?.flag === 'DEMO_RESET_ENABLED' && !isDemoResetEnabled()) {
+    if ((spec?.flag === 'DEMO_RESET_ENABLED' && !isDemoResetEnabled()) || (spec?.flag === 'AGENT_CHAT_ENABLED' && !isAgentChatEnabled())) {
       return finish(refuse(spec, isApiPath, new HttpError(404, 'FEATURE_DISABLED', 'Not found.'), requestId));
     }
 

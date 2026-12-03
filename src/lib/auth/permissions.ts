@@ -39,6 +39,7 @@ export const PERMISSIONS = {
   'error.contain': { matrix: 'P-27', roles: [SUP, QUA] },
   'shipment.correct': { matrix: 'P-28', roles: [SUP] },
   'resources.read': { matrix: 'P-29', roles: ALL_ROLES },
+  'agent.chat': { matrix: 'P-30', roles: [ADM] }, // plus AGENT_CHAT_ENABLED flag and AGENT_CHAT_ALLOWED_USERS allowlist
 } as const satisfies Record<string, { matrix: string; roles: readonly Role[] }>;
 
 export type ActionKey = keyof typeof PERMISSIONS;

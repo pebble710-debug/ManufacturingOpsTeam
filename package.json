@@ -20,6 +20,7 @@
     "audit": "npm audit --audit-level=high"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "1.16.0",
     "@astrojs/netlify": "8.2.14",
     "@netlify/database": "2.0.4",
     "astro": "7.4.13",

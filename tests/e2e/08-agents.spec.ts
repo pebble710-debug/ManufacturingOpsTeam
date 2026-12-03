@@ -21,7 +21,9 @@ test('/agents renders all 12 agents with model, personality, responsibilities an
     await expect(c).toContainText('Personality:');
     await expect(c.locator('ul li').first()).toBeVisible();
   }
-  // Read-only: no forms or write controls on the page body.
+  // Ordinary demo users can browse but cannot chat: no chat form, an explanation instead.
+  await expect(p.locator('#agent-chat-form')).toHaveCount(0);
+  await expect(p.locator('[data-agent-chat-unavailable]')).toBeVisible();
   await expect(p.locator('main form')).toHaveCount(0);
   // Navigation link near Resources.
   await expect(p.locator('nav a[href="/agents"]').first()).toBeVisible();

@@ -6,12 +6,20 @@ import AppLayout from '../layouts/AppLayout.astro';
 import PageHeader from '../components/PageHeader.astro';
 import { appLocals } from '../components/locals';
 import { agents } from '../components/agents-data';
+import CsrfField from '../components/CsrfField.astro';
+import { can } from '../lib/auth/permissions';
+import { agentChatAllowedUsers, isAgentChatEnabled } from '../lib/env';
+import { MAX_MESSAGE_CHARS } from '../lib/services/agent-chat';
 
 export const prerender = false;
 
 const { user } = appLocals(Astro.locals);
 // Signed-in only; middleware also enforces this (same access as Resources).
 if (!user) return Astro.redirect('/login?reason=required&next=/agents');
+
+// Paid agent chat: shown only to an explicitly authorized administrator (flag + Admin role + allowlist).
+// The API endpoint enforces the same three checks on every request.
+const chatAllowed = isAgentChatEnabled() && can(user.role, 'agent.chat') && agentChatAllowedUsers().has(user.username.toLowerCase());
 
 const lifecycle = [
   { phase: 'Plan', who: 'Priya', what: 'Turns the approved scope into user stories with testable acceptance criteria.' },
@@ -49,6 +57,38 @@ const lifecycle = [
     </div>
   </section>
 
+  <section class="page-section" aria-labelledby="chat-heading">
+    <h2 id="chat-heading">Ask an agent</h2>
+    {chatAllowed ? (
+      <div class="card stack" data-agent-chat>
+        <p class="text-muted">Read-only chat. Each answer is a real response from the Anthropic API, using the selected agent's own definition and knowledge files. Agents cannot change code, GitHub, the database or deployments from here. Usage is limited per hour and per day.</p>
+        <form class="form stack" id="agent-chat-form" method="post" action="/api/v1/agents/chat" novalidate>
+          <CsrfField />
+          <div class="form-field">
+            <label class="form-field__label" for="agent-chat-agent">Agent</label>
+            <select class="select" id="agent-chat-agent" name="agent_id">
+              {agents.map((a) => <option value={a.id}>{a.person} — {a.role} ({a.model})</option>)}
+            </select>
+          </div>
+          <div class="form-field">
+            <label class="form-field__label" for="agent-chat-message">Message</label>
+            <textarea class="textarea" id="agent-chat-message" name="message" rows="4" maxlength={MAX_MESSAGE_CHARS} required></textarea>
+            <p class="form-field__hint">Up to {MAX_MESSAGE_CHARS} characters. Changing the agent starts a new conversation.</p>
+          </div>
+          <div class="action-row cluster">
+            <button class="btn btn--primary" type="submit" id="agent-chat-send">Send</button>
+            <button class="btn btn--secondary" type="button" id="agent-chat-clear">Clear conversation</button>
+          </div>
+        </form>
+        <div id="agent-chat-status" role="status" aria-live="polite" class="text-muted"></div>
+        <ol id="agent-chat-log" class="stack stack--sm" aria-label="Conversation"></ol>
+        <noscript><p class="alert alert--info">Agent chat needs JavaScript.</p></noscript>
+      </div>
+    ) : (
+      <p class="text-muted" data-agent-chat-unavailable>Agent chat uses a paid AI service and is available only to an explicitly authorized administrator. You can browse the agent directory below.</p>
+    )}
+  </section>
+
   <section class="page-section" aria-labelledby="team-heading">
     <h2 id="team-heading">The team ({agents.length} agents)</h2>
     <p class="text-muted">Models: <strong>opus</strong> handles coordination, architecture, security and agent design. <strong>sonnet</strong> handles implementation, design, testing and DevOps.</p>
@@ -74,4 +114,5 @@ const lifecycle = [
       ))}
     </ul>
   </section>
+  {chatAllowed && <script>import '../scripts/agent-chat.ts';</script>}
 </AppLayout>

@@ -20,6 +20,7 @@ import * as counts from '../services/cycle-counts';
 import * as lookups from '../services/lookups';
 import * as admin from '../services/admin';
 import * as reports from '../services/reports';
+import { chatWithAgent } from '../services/agent-chat';
 import { logoutSession, meResponse } from '../services/auth';
 import { listShipments, getShipmentDetail, findShipment } from '../repos/shipments';
 import { parseRef, type Actor } from '../services/common';
@@ -245,6 +246,7 @@ export const HANDLERS: Record<string, H> = {
     clearCookie(c);
     return json(200, { data: r });
   },
+  'E-54': async (c) => json(200, { data: await chatWithAgent(c.sql, actor(c), (await body(c)) as Record<string, unknown>) }),
 };
 
 function idParam(raw: string): number {
