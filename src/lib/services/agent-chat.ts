@@ -37,7 +37,7 @@ let clientFactory: ((apiKey: string) => MessagesClient) | null = null;
 export function setAgentChatClientFactoryForTests(f: ((apiKey: string) => MessagesClient) | null): void {
   clientFactory = f;
 }
-function makeClient(apiKey: string): MessagesClient {
+export function makeClient(apiKey: string): MessagesClient {
   if (clientFactory) return clientFactory(apiKey);
   return new Anthropic({ apiKey, timeout: TIMEOUT_MS, maxRetries: 1 });
 }

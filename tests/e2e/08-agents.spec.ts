@@ -23,6 +23,7 @@ test('/agents renders all 12 agents with model, personality, responsibilities an
   }
   // Ordinary demo users can browse but cannot chat: no chat form, an explanation instead.
   await expect(p.locator('#agent-chat-form')).toHaveCount(0);
+  await expect(p.locator('#agent-change-form')).toHaveCount(0);
   await expect(p.locator('[data-agent-chat-unavailable]')).toBeVisible();
   await expect(p.locator('main form')).toHaveCount(0);
   // Navigation link near Resources.

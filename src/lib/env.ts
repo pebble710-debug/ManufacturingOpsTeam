@@ -38,3 +38,20 @@ export function agentChatLimits(): { perUserPerHour: number; globalPerDay: numbe
     globalPerDay: intEnv('AGENT_CHAT_MAX_PER_DAY', 50, 1, 1000),
   };
 }
+
+// ----------------------------------------------------------------------------- Agent code-change proposals
+// Off by default. Enabled only when AGENT_CHANGES_ENABLED is exactly "true"; usable only by Admin users whose
+// username EXACTLY matches an entry in AGENT_CHANGES_ALLOWED_USERS (comma-separated). GITHUB_TOKEN and
+// ANTHROPIC_API_KEY are read only on the server.
+export function isAgentChangesEnabled(): boolean {
+  return process.env.AGENT_CHANGES_ENABLED === 'true';
+}
+export function agentChangesAllowedUsers(): Set<string> {
+  return new Set((process.env.AGENT_CHANGES_ALLOWED_USERS ?? '').split(',').map((s) => s.trim()).filter(Boolean));
+}
+export function agentChangesLimits(): { proposalsPerUserPerHour: number; approvalsPerDay: number } {
+  return {
+    proposalsPerUserPerHour: intEnv('AGENT_CHANGES_MAX_PROPOSALS_PER_HOUR', 5, 1, 50),
+    approvalsPerDay: intEnv('AGENT_CHANGES_MAX_APPROVALS_PER_DAY', 5, 1, 50),
+  };
+}

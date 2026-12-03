@@ -59,6 +59,7 @@ All users, names and data are **fictional**.
 | P-28 | **Correct** a Shipped or Cancelled shipment (UD-3): audited correction action, reason required, old to new recorded | | Y\* | | | | | US-086 |
 | P-29 | View the Resources page (static links, no data) | Y | Y | Y | Y | Y | Y | US-085 |
 | P-30 | Chat with an AI agent on the Agents page (paid Anthropic API; read-only answers). Also requires `AGENT_CHAT_ENABLED=true` and the username in `AGENT_CHAT_ALLOWED_USERS`; otherwise 404 / 403 | Y\* | | | | | | Agents chat (2026-12-03) |
+| P-31 | Ask an agent to propose a small code change to an allow-listed file, and approve it (commits to GitHub `main`). Also requires `AGENT_CHANGES_ENABLED=true` and the username exactly in `AGENT_CHANGES_ALLOWED_USERS`; otherwise 404 / 403 | Y\* | | | | | | Agent changes (2026-12-03) |
 
 ## 3. Special rules
 

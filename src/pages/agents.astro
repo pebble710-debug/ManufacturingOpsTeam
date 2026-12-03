@@ -8,7 +8,8 @@ import { appLocals } from '../components/locals';
 import { agents } from '../components/agents-data';
 import CsrfField from '../components/CsrfField.astro';
 import { can } from '../lib/auth/permissions';
-import { agentChatAllowedUsers, isAgentChatEnabled } from '../lib/env';
+import { agentChangesAllowedUsers, agentChatAllowedUsers, isAgentChangesEnabled, isAgentChatEnabled } from '../lib/env';
+import { ALLOWED_FILES, MAX_REQUEST_CHARS, PROPOSAL_TTL_MINUTES } from '../lib/agents/change-policy';
 import { MAX_MESSAGE_CHARS } from '../lib/services/agent-chat';
 
 export const prerender = false;
@@ -20,6 +21,8 @@ if (!user) return Astro.redirect('/login?reason=required&next=/agents');
 // Paid agent chat: shown only to an explicitly authorized administrator (flag + Admin role + allowlist).
 // The API endpoint enforces the same three checks on every request.
 const chatAllowed = isAgentChatEnabled() && can(user.role, 'agent.chat') && agentChatAllowedUsers().has(user.username.toLowerCase());
+// Code-change proposals: separate switch and EXACT username allowlist; the API re-checks everything.
+const changesAllowed = isAgentChangesEnabled() && can(user.role, 'agent.changes') && agentChangesAllowedUsers().has(user.username);
 
 const lifecycle = [
   { phase: 'Plan', who: 'Priya', what: 'Turns the approved scope into user stories with testable acceptance criteria.' },
@@ -89,6 +92,51 @@ const lifecycle = [
     )}
   </section>
 
+  {changesAllowed && (
+    <section class="page-section" aria-labelledby="changes-heading">
+      <h2 id="changes-heading">Propose a code change</h2>
+      <div class="card stack" data-agent-changes>
+        <p class="text-muted">An agent proposes a small change to one allow-listed stylesheet. Nothing is written until you review the diff and press Approve. Approval commits exactly the reviewed change to the main branch on GitHub, and Netlify then redeploys the site. Proposals expire after {PROPOSAL_TTL_MINUTES} minutes and can be approved only once.</p>
+        <form class="form stack" id="agent-change-form" method="post" action="/api/v1/agents/changes/propose" novalidate>
+          <CsrfField />
+          <div class="form-grid form-grid--2">
+            <div class="form-field">
+              <label class="form-field__label" for="agent-change-agent">Agent</label>
+              <select class="select" id="agent-change-agent" name="agent_id">
+                {agents.map((a) => <option value={a.id} selected={a.id === 'ux-ui-designer'}>{a.person} — {a.role}</option>)}
+              </select>
+            </div>
+            <div class="form-field">
+              <label class="form-field__label" for="agent-change-path">File (allow-listed)</label>
+              <select class="select" id="agent-change-path" name="path">
+                {[...ALLOWED_FILES].map((f) => <option value={f}>{f}</option>)}
+              </select>
+            </div>
+          </div>
+          <div class="form-field">
+            <label class="form-field__label" for="agent-change-request">Describe the change</label>
+            <textarea class="textarea" id="agent-change-request" name="request" rows="3" maxlength={MAX_REQUEST_CHARS} required></textarea>
+            <p class="form-field__hint">Up to {MAX_REQUEST_CHARS} characters. Only stylesheet changes are allowed.</p>
+          </div>
+          <div class="action-row cluster"><button class="btn btn--primary" type="submit" id="agent-change-propose">Generate proposal</button></div>
+        </form>
+        <div id="agent-change-status" role="status" aria-live="polite" class="text-muted"></div>
+        <div id="agent-change-proposal" class="stack" hidden>
+          <h3 class="card__title">Proposed change</h3>
+          <p id="agent-change-summary"></p>
+          <p class="text-small text-muted" id="agent-change-meta"></p>
+          <div class="table-wrap"><pre class="text-mono text-small" id="agent-change-diff" aria-label="Proposed diff"></pre></div>
+          <form class="form stack" id="agent-change-approve-form" method="post" action="/api/v1/agents/changes/approve" novalidate>
+            <CsrfField />
+            <label class="check"><input type="checkbox" id="agent-change-reviewed" /> I reviewed this diff and want it committed to main.</label>
+            <div class="action-row cluster"><button class="btn btn--danger" type="submit" id="agent-change-approve" disabled>Approve and commit</button></div>
+          </form>
+        </div>
+        <div id="agent-change-result" role="status" aria-live="polite"></div>
+      </div>
+    </section>
+  )}
+
   <section class="page-section" aria-labelledby="team-heading">
     <h2 id="team-heading">The team ({agents.length} agents)</h2>
     <p class="text-muted">Models: <strong>opus</strong> handles coordination, architecture, security and agent design. <strong>sonnet</strong> handles implementation, design, testing and DevOps.</p>
@@ -115,4 +163,5 @@ const lifecycle = [
     </ul>
   </section>
   {chatAllowed && <script>import '../scripts/agent-chat.ts';</script>}
+  {changesAllowed && <script>import '../scripts/agent-changes.ts';</script>}
 </AppLayout>

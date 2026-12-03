@@ -21,6 +21,7 @@ import * as lookups from '../services/lookups';
 import * as admin from '../services/admin';
 import * as reports from '../services/reports';
 import { chatWithAgent } from '../services/agent-chat';
+import { approveChange, proposeChange } from '../services/agent-changes';
 import { logoutSession, meResponse } from '../services/auth';
 import { listShipments, getShipmentDetail, findShipment } from '../repos/shipments';
 import { parseRef, type Actor } from '../services/common';
@@ -247,6 +248,8 @@ export const HANDLERS: Record<string, H> = {
     return json(200, { data: r });
   },
   'E-54': async (c) => json(200, { data: await chatWithAgent(c.sql, actor(c), (await body(c)) as Record<string, unknown>) }),
+  'E-55': async (c) => json(200, { data: await proposeChange(c.sql, actor(c), (await body(c)) as Record<string, unknown>) }),
+  'E-56': async (c) => json(200, { data: await approveChange(c.sql, actor(c), (await body(c)) as Record<string, unknown>) }),
 };
 
 function idParam(raw: string): number {
