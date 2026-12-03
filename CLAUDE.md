@@ -93,8 +93,8 @@ python3 .claude/skills/validate-agent-team/validate.py
 - `knowledge/` — one folder per agent
 
 ## Status
-**Version 1 is built and tested locally (2026-12-02).** All V1-CORE screens work against the
-database. Tests: 233 unit/integration tests, 71 Playwright end-to-end tests, security tests and
-`npm audit` (high) all pass, and the build succeeds. The security review signed off after the
-SEC-01 fix. Not yet deployed: a production deploy to Netlify needs the user's approval and the
-account checks in `docs/adr/ADR-002-hosting-and-deploy.md` §12.
+**Version 1 is deployed on Netlify** (https://magical-truffle-ea9036.netlify.app/). The production database is
+initialized with fictional demo data and `demo.admin` is active. The 2026-12-03 deploy adds the read-only Agents
+page (`/agents`), secure agent chat and agent code-change proposals with approval. Both agent features are OFF
+until `AGENT_CHAT_ENABLED` / `AGENT_CHANGES_ENABLED` are set to `true` in Netlify, together with their
+allowlists and secrets (`ANTHROPIC_API_KEY`, `GITHUB_TOKEN`). Plan and task status: `docs/plan/status.md`.
