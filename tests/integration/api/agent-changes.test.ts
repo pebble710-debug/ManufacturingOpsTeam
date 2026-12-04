@@ -9,7 +9,8 @@ import { sha256 } from '../../../src/lib/agents/change-policy';
 const PROPOSE = '/api/v1/agents/changes/propose';
 const APPROVE = '/api/v1/agents/changes/approve';
 const GH_TOKEN = 'ghp_test_not_a_real_token_000000000000';
-const BASE_CSS = '.btn--primary { background: var(--color-primary); }\n.card { padding: 1rem; }\n';
+// Starts with the same trusted @import as the real app.css (regression 2026-12-04: it made every proposal fail).
+const BASE_CSS = '@import "./tokens.css";\n.btn--primary { background: var(--color-primary); }\n.card { padding: 1rem; }\n';
 
 describe('Agent code-change proposals (E-55, E-56)', () => {
   let env: Env;

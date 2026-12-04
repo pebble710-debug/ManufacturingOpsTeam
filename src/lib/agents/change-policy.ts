@@ -39,12 +39,34 @@ const CSS_BLOCKED: Array<[RegExp, string]> = [
   [/\burl\s*\(/i, 'url() is not allowed'],
   [/expression\s*\(/i, 'expression() is not allowed'],
   [/javascript\s*:/i, 'javascript: is not allowed'],
-  [/-moz-binding|behavior\s*:/i, 'script-binding properties are not allowed'],
+  [/-moz-binding|(?:^|[^-\w])behavior\s*:/i, 'script-binding properties are not allowed'], // IE `behavior:`, not `scroll-behavior:`
   [/<\/?\s*(style|script)\b/i, 'markup is not allowed'],
 ];
 export function validateCss(text: string): void {
   for (const [re, why] of CSS_BLOCKED) if (re.test(text)) throw new PolicyError('CONTENT_NOT_ALLOWED', `Proposed content rejected: ${why}.`);
   if (text.includes('\u0000')) throw new PolicyError('CONTENT_NOT_ALLOWED', 'Proposed content rejected: control characters.');
+}
+
+/**
+ * Validate a proposed change against the TRUSTED current file. The existing stylesheet may legitimately contain
+ * lines that match a blocked pattern (app.css starts with `@import "./tokens.css";`), so checking the whole
+ * resulting file would reject every proposal. Instead:
+ *   1. every edit's new text must be free of blocked patterns (no new @import, url(), scripts, markup);
+ *   2. every line of the resulting file that matches a blocked pattern must already exist, byte for byte, in the
+ *      trusted file, no more often than before, so an existing line can't be repointed or split.
+ */
+export function validateCssChange(base: string, next: string, edits: Edit[] = []): void {
+  for (const e of edits) validateCss(e.new);
+  if (next.includes('\u0000')) throw new PolicyError('CONTENT_NOT_ALLOWED', 'Proposed content rejected: control characters.');
+  const trusted = new Map<string, number>();
+  for (const line of base.split('\n')) if (CSS_BLOCKED.some(([re]) => re.test(line))) trusted.set(line, (trusted.get(line) ?? 0) + 1);
+  for (const line of next.split('\n')) {
+    const hit = CSS_BLOCKED.find(([re]) => re.test(line));
+    if (!hit) continue;
+    const left = trusted.get(line) ?? 0;
+    if (left <= 0) throw new PolicyError('CONTENT_NOT_ALLOWED', `Proposed content rejected: ${hit[1]}.`);
+    trusted.set(line, left - 1);
+  }
 }
 
 export interface Edit {
