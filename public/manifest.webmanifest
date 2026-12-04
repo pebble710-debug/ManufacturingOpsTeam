@@ -1,0 +1,19 @@
+{
+  "name": "Cobalt Ridge Ops — Manufacturing Operations Dashboard (Demo)",
+  "short_name": "Cobalt Ridge Ops",
+  "description": "Educational demo: manufacturing shipping, packaging quality and inventory dashboard. All data is fictional.",
+  "id": "/",
+  "start_url": "/dashboard?source=pwa",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "theme_color": "#12263F",
+  "background_color": "#12263F",
+  "lang": "en",
+  "categories": ["business", "productivity", "education"],
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

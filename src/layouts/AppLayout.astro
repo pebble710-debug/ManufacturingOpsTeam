@@ -28,6 +28,14 @@ const pageTitle = `${title} | Cobalt Ridge Ops (DEMO)`;
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="robots" content="noindex, nofollow" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="theme-color" content="#12263F" />
+    <link rel="icon" href="/icons/favicon-32.png" type="image/png" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Cobalt Ridge Ops" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     {description && <meta name="description" content={description} />}
     <title>{pageTitle}</title>
   </head>
@@ -92,5 +100,6 @@ const pageTitle = `${title} | Cobalt Ridge Ops (DEMO)`;
       <a href="https://github.com/pebble710-debug/ManufacturingOpsTeam" target="_blank" rel="noopener noreferrer">GitHub repository<span class="visually-hidden"> (opens external site)</span></a>
     </div></footer>
     <script>import '../scripts/app.ts';</script>
+    <script>import '../scripts/pwa.ts';</script>
   </body>
 </html>
